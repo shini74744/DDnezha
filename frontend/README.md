@@ -10,7 +10,9 @@ private deployment fixtures and local TLS certificates are intentionally exclude
 - Full custom binary: see the root README and `script/build-custom.sh`.
 - User dev server uses HTTP unless both local `.cert/key.pem` and `.cert/cert.pem` exist.
 
-## Dashboard overview (v0.0.45)
+## Dashboard overview (v0.0.46)
+
+When a session expires, the public dashboard clears account data and reconnects as a guest. During protected hours, the admin dashboard returns to the access password screen before asking for the account login. See [访问密码与登录过期](../docs/access-passwords.md).
 
 On desktop, left-click the rocket to return to the top or right-click it to jump to the bottom. This works on the default and Paper themes and in the admin dashboard. Touch controls are unchanged.
 

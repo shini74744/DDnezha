@@ -18,7 +18,7 @@ export function readCookie(name: string): string {
 }
 
 // Used only to share the cooldown across cookie rotations, never to authorize a request.
-function sessionIdentity(token: string): string {
+export function sessionIdentity(token: string): string {
     try {
         const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")
         const claims = JSON.parse(atob(payload))
@@ -89,7 +89,11 @@ export function renewSessionIfNeeded(authenticatedUserId = 0): Promise<void> {
             // A successful refresh can itself rotate this cookie.
             if (!currentToken && !verifiedProfile) return
             if (currentToken && currentToken !== token && currentToken !== body?.data?.token) return
-            if (response.ok && body?.success === true) {
+            const gate = response.headers?.get?.("X-Nezha-Backend-Access")
+            if (gate === "required" || gate === "blocked") {
+                rejectedSession = identity
+                notifySessionExpired({ token: currentToken, backendAccess: gate })
+            } else if (response.ok && body?.success === true) {
                 session = identity
                 lastSuccess = Date.now()
             } else if (response.status === 401 || (response.status === 200 && body?.error === "ApiErrorUnauthorized")) {
@@ -104,6 +108,42 @@ export function renewSessionIfNeeded(authenticatedUserId = 0): Promise<void> {
         }
     })()
     return flight.promise
+}
+
+// A public page can lose its cookie while no admin tab is open. This watcher
+// does not poll the server or renew credentials. Re-read after each rotation.
+export function watchBrowserSession(onEnd: (token: string) => void) {
+    let timer: number | undefined
+    let seen = false
+    const check = () => {
+        window.clearTimeout(timer)
+        const token = readCookie("nz-jwt")
+        if (!token) {
+            if (seen) onEnd("")
+            return
+        }
+        seen = true
+        try {
+            const exp = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp
+            if (typeof exp !== "number" || !Number.isFinite(exp)) return
+            const left = exp * 1000 - Date.now()
+            if (left <= 0) { onEnd(token); return }
+            timer = window.setTimeout(check, Math.min(left + 1, 2_147_483_647))
+        } catch { /* Older opaque sessions rely on server events. */ }
+    }
+    const store = (window as Window & { cookieStore?: EventTarget }).cookieStore
+    store?.addEventListener("change", check)
+    window.addEventListener("pageshow", check)
+    window.addEventListener("focus", check)
+    document.addEventListener("visibilitychange", check)
+    check()
+    return () => {
+        window.clearTimeout(timer)
+        store?.removeEventListener("change", check)
+        window.removeEventListener("pageshow", check)
+        window.removeEventListener("focus", check)
+        document.removeEventListener("visibilitychange", check)
+    }
 }
 
 // Owned by the authenticated admin provider; no background timer on the login page.

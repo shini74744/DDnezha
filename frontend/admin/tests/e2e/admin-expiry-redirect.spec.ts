@@ -12,7 +12,7 @@ for (const width of [390, 1440]) for (const failure of ["gate", "jwt", "jwt-http
  }))
  const errors: string[] = []
  page.on("pageerror", e => errors.push(e.message))
- // A gate redirect must request the protected HTML entry again. Hold that
+ // All session endings must request the protected HTML entry again. Hold that
  // navigation to inspect that the old DOM was already removed before it arrives.
  let releaseDocument!: () => void
  const heldDocument = new Promise<void>(r => { releaseDocument = r })
@@ -45,12 +45,11 @@ for (const width of [390, 1440]) for (const failure of ["gate", "jwt", "jwt-http
  await page.goto("/dashboard", { waitUntil: "domcontentloaded" })
  await expect(page.locator(".server-list-table tbody")).toContainText("过期后必须消失的旧机器")
  expired = true
- if (failure === "gate") {
-  await expect.poll(() => leaving, { timeout: 12000 }).toBeDefined()
-  expect(leaving.oldData).toBe(false)
-  expect(leaving.profile).toBeUndefined()
-  releaseDocument()
- }
+ await expect.poll(() => leaving, { timeout: 12000 }).toBeDefined()
+ expect(leaving.oldData).toBe(false)
+ expect(leaving.profile).toBeUndefined()
+ releaseDocument()
+ await expect(page.getByRole("heading", { name: "后台访问验证" })).toBeVisible()
  await expect(page.getByText("过期后必须消失的旧机器")).toHaveCount(0, { timeout: 12000 })
  await expect(page).toHaveURL(/login\?reason=expired/)
  await expect(page.getByRole("status")).toContainText("登录已过期，请重新登录")

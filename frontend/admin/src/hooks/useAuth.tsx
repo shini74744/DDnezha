@@ -1,6 +1,6 @@
 import { cancelSessionRenewal, startSessionRenewal, renewSessionIfNeeded, readCookie, SESSION_EXPIRED_EVENT, type SessionExpiry } from "@/api/session-renewal"
 import { getProfile, login as loginRequest, logout as logoutRequest } from "@/api/user"
-import { announceSessionEnded } from "../../../shared/session-ended"
+import { announceSessionEnded, onSessionEnded } from "../../../shared/session-ended"
 import { AuthContextProps } from "@/types"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -63,13 +63,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (!profile || loading) return
         let active = true
         let checking = false
-        const endSession = (backendAccess?: "required" | "blocked") => {
+        const endSession = (backendAccess?: "required" | "blocked", broadcast = true) => {
             if (!active) return
             active = false
             authEpoch.current++
             cancelSessionRenewal()
             document.cookie = "nz-jwt=; Max-Age=0; Path=/; SameSite=Lax"
-            announceSessionEnded()
+            if (broadcast) announceSessionEnded()
             const destination = "/dashboard/login" + (backendAccess === "blocked" ? "" : "?reason=expired")
             // Unmount protected views before the rejected request can render a stale-data toast.
             flushSync(() => {
@@ -79,7 +79,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             })
             toast.dismiss()
             // The access-password gate must be re-entered through the server, not the SPA.
-            if (backendAccess) window.location.replace(destination)
+            window.location.replace(destination)
         }
         const checkExpired = async () => {
             if (checking) return
@@ -109,7 +109,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             } else if (!detail) void checkExpired()
         }
         window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
-        return () => { active = false; window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired) }
+        const unlisten = onSessionEnded(() => {
+            if (!logoutPending.current && !readCookie("nz-jwt")) endSession(undefined, false)
+        })
+        return () => { active = false; unlisten(); window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired) }
     }, [profile?.id, loading, navigate, setProfile])
 
     useEffect(() => {

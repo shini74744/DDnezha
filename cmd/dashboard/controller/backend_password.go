@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	jwt "github.com/appleboy/gin-jwt/v2"
 	"github.com/gin-gonic/gin"
 	signedjwt "github.com/golang-jwt/jwt/v4"
 	"github.com/nezhahq/nezha/model"
@@ -93,8 +94,43 @@ func validBackendToken(c *gin.Context, cfg backendAccessConfig, token, purpose s
 }
 func validBackendCookie(c *gin.Context, cfg backendAccessConfig) bool {
 	value, err := c.Cookie(backendPasswordCookie)
-	return err == nil && validBackendToken(c, cfg, value, "access", 8*time.Hour)
+	return err == nil && (validBackendToken(c, cfg, value, "access", 8*time.Hour) ||
+		validBackendToken(c, cfg, value, "account", 8*time.Hour))
 }
+
+// Keep the original access deadline. A newly unlocked browser may still need
+// the account form, while a previously signed-in one must re-enter the gate.
+func backendSessionDeadline(c *gin.Context, until time.Time, signedIn bool) time.Time {
+	raw, err := c.Cookie(backendPasswordCookie)
+	if err != nil || raw == "" {
+		return until
+	}
+	cfg := currentBackendAccessConfig()
+	if cfg.Hash == "" || !validBackendCookie(c, cfg) {
+		return until
+	}
+	expiry, _, _ := strings.Cut(raw, ".")
+	sec, err := strconv.ParseInt(expiry, 10, 64)
+	remaining := sec - time.Now().Unix()
+	if err != nil || remaining <= 0 {
+		return until
+	}
+	purpose := "access"
+	if signedIn {
+		purpose = "account"
+	}
+	if !validBackendToken(c, cfg, raw, purpose, 8*time.Hour) {
+		c.SetSameSite(http.SameSiteLaxMode)
+		c.SetCookie(backendPasswordCookie, expiry+"."+backendSign(c, cfg, purpose, expiry), int(remaining), "/", "", accessCookieSecure(c), true)
+	}
+	// Account renewal cannot keep a privileged socket alive beyond the gate.
+	deadline := time.Unix(sec, 0)
+	if deadline.Before(until) && backendPasswordRequiredAt(cfg, deadline) {
+		return deadline
+	}
+	return until
+}
+
 func writeBackendCookie(c *gin.Context, cfg backendAccessConfig) {
 	c.SetSameSite(http.SameSiteLaxMode)
 	c.SetCookie(backendPasswordCookie, issueBackendToken(c, cfg, "access", 8*time.Hour), 8*60*60, "/", "", accessCookieSecure(c), true)
@@ -165,14 +201,42 @@ func checkBackendAccess(c *gin.Context, cfg backendAccessConfig, next string) bo
 		backendFailure(c, cfg, next, fmt.Sprintf("此 IP 已暂时禁止访问后台，约 %d 分钟后可重试。", (seconds+59)/60), http.StatusTooManyRequests, seconds)
 		return false
 	}
-	if !backendPasswordRequiredAt(cfg, time.Now()) || validBackendCookie(c, cfg) {
+	if !backendPasswordRequiredAt(cfg, time.Now()) {
 		return true
+	}
+	document := c.Request.Method == http.MethodGet && strings.HasPrefix(c.Request.URL.Path, "/dashboard/") &&
+		(!strings.HasPrefix(c.Request.URL.Path, "/dashboard/assets/") && !strings.Contains(c.Request.URL.Path, "/telegram-terminal/assets/"))
+	expired := document && c.Request.URL.Path == "/dashboard/login" && c.Query("reason") == "expired"
+	if validBackendCookie(c, cfg) {
+		value, _ := c.Cookie(backendPasswordCookie)
+		if !document || (!expired && !validBackendToken(c, cfg, value, "account", 8*time.Hour)) {
+			return true
+		}
+		// A stale URL must not terminate a valid login made in another tab.
+		if key := signedBrowserKey(c, cfg); key != "" {
+			ok, err := streamSessionStatus(key)
+			if err != nil {
+				backendFailure(c, cfg, next, "访问验证暂不可用，请稍后再试", http.StatusServiceUnavailable, 5)
+				return false
+			}
+			if ok {
+				return true
+			}
+		}
+		expired = true
+		c.SetSameSite(http.SameSiteLaxMode)
+		c.SetCookie(backendPasswordCookie, "", -1, "/", "", accessCookieSecure(c), true)
+	}
+	if expired {
+		// On success continue at a clean URL, without triggering the gate twice.
+		next = "/dashboard/login"
+		c.Set("browserSessionEnded", true)
 	}
 	if !endDeniedBrowserSession(c, cfg, next) {
 		return false
 	}
 	message := ""
-	if c.GetBool("browserSessionEnded") || (c.Request.Method == http.MethodGet && c.Request.URL.Path == "/dashboard/login" && c.Query("reason") == "expired") {
+	if c.GetBool("browserSessionEnded") {
 		message = "登录已过期，请重新登录。"
 	}
 	backendFailure(c, cfg, next, message, http.StatusForbidden, 0)
@@ -181,20 +245,23 @@ func checkBackendAccess(c *gin.Context, cfg backendAccessConfig, next string) bo
 
 // HTML navigations do not pass through the JWT middleware. Only a verified
 // browser cookie identifies the session to retire. Other devices keep theirs.
-func endDeniedBrowserSession(c *gin.Context, cfg backendAccessConfig, next string) bool {
+func signedBrowserKey(c *gin.Context, cfg backendAccessConfig) string {
 	raw, err := c.Cookie("nz-jwt")
 	if err != nil || raw == "" || cfg.Secret == "" {
-		return true
+		return ""
 	}
 	token, err := signedjwt.Parse(raw, func(*signedjwt.Token) (any, error) {
 		return []byte(cfg.Secret), nil
 	}, signedjwt.WithValidMethods([]string{"HS256"}))
 	if err != nil || !token.Valid {
-		return true
+		return ""
 	}
-	claims := token.Claims.(signedjwt.MapClaims)
-	key, ok := claims[jwtClaimKeyID].(string)
-	if !ok || key == "" {
+	key, _ := token.Claims.(signedjwt.MapClaims)[jwtClaimKeyID].(string)
+	return key
+}
+func endDeniedBrowserSession(c *gin.Context, cfg backendAccessConfig, next string) bool {
+	key := signedBrowserKey(c, cfg)
+	if key == "" {
 		return true
 	}
 	if err := singleton.RevokeJWTSession(key); err != nil {
@@ -210,6 +277,16 @@ func endDeniedBrowserSession(c *gin.Context, cfg backendAccessConfig, next strin
 	}
 	return true
 }
+func browserSessionRequest(c *gin.Context) bool {
+	raw, err := c.Cookie("nz-jwt")
+	if err != nil || raw == "" {
+		return false
+	}
+	// Keep independent account-only integrations on the original redacted
+	// profile path. Older interactive logins predate this signed claim.
+	bound, known := jwt.ExtractClaims(c)[jwtClaimBackendGate].(bool)
+	return !known || bound
+}
 func backendPasswordGate() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// Exemption relies on an authenticated PAT, never an Authorization header alone.
@@ -217,9 +294,10 @@ func backendPasswordGate() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		// These two identity endpoints are also used by the public frontend.
-		if (c.Request.Method == http.MethodGet && c.FullPath() == "/api/v1/profile") ||
-			(c.Request.Method == http.MethodPost && c.FullPath() == "/api/v1/refresh-token") {
+		// Shared identity endpoints still support non-browser clients. A browser
+		// must not renew or retain its admin identity after losing the gate.
+		if !browserSessionRequest(c) && ((c.Request.Method == http.MethodGet && c.FullPath() == "/api/v1/profile") ||
+			(c.Request.Method == http.MethodPost && c.FullPath() == "/api/v1/refresh-token")) {
 			c.Next()
 			return
 		}

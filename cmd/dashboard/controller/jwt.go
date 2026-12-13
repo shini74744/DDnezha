@@ -22,10 +22,11 @@ import (
 )
 
 const (
-	jwtClaimUserID  = "uid"
-	jwtClaimKeyID   = "keyId"
-	jwtKeyIDBytes   = 32
-	endedSessionKey = "endedJWTSession"
+	jwtClaimBackendGate = "backendGate"
+	jwtClaimUserID      = "uid"
+	jwtClaimKeyID       = "keyId"
+	jwtKeyIDBytes       = 32
+	endedSessionKey     = "endedJWTSession"
 )
 
 func uaHash(c *gin.Context) string {
@@ -52,16 +53,18 @@ func issueJWTSession(c *gin.Context, user *model.User, jwtTimeoutHours int) (map
 		IP:           c.GetString(model.CtxKeyRealIPStr),
 		UAHash:       uaHash(c),
 		TokenVersion: user.TokenVersion,
-		ExpiresAt:    now.Add(time.Hour * time.Duration(jwtTimeoutHours)),
+		ExpiresAt:    backendSessionDeadline(c, now.Add(time.Hour*time.Duration(jwtTimeoutHours)), true),
 		CreatedAt:    now,
 		LastUsedAt:   now,
 	}
 	if err := singleton.DB.Create(&sess).Error; err != nil {
 		return nil, err
 	}
+	cfg := currentBackendAccessConfig()
 	return map[string]interface{}{
-		jwtClaimUserID: encodedUID,
-		jwtClaimKeyID:  keyID,
+		jwtClaimBackendGate: cfg.Hash != "" && (validBackendCookie(c, cfg) || !backendPasswordRequiredAt(cfg, now)),
+		jwtClaimUserID:      encodedUID,
+		jwtClaimKeyID:       keyID,
 	}, nil
 }
 
@@ -295,7 +298,7 @@ func refreshResponse(c *gin.Context, code int, token string, expire time.Time) {
 		_ = singleton.DB.Model(&model.JWTSession{}).
 			Where("key_id = ?", keyID).
 			Updates(map[string]interface{}{
-				"expires_at":   expire,
+				"expires_at":   backendSessionDeadline(c, expire, true),
 				"last_used_at": time.Now(),
 			}).Error
 	}
@@ -331,6 +334,7 @@ func logout(c *gin.Context) (any, error) {
 			return nil, newGormError("%v", err)
 		}
 	}
+	backendSessionDeadline(c, time.Time{}, false)
 	// Mirror the attributes gin-jwt used when it set the cookie (host-only,
 	// Path=/, SameSite=Lax), otherwise the browser keeps the original.
 	c.SetSameSite(http.SameSiteLaxMode)
@@ -370,6 +374,19 @@ func fallbackAuthMiddleware(mw *jwt.GinJWTMiddleware) func(c *gin.Context) {
 		identity := mw.IdentityHandler(c)
 
 		if identity != nil {
+			// An expired access password downgrades optional browser routes
+			// (including a reconnecting live stream) to their guest projection.
+			if browserSessionRequest(c) {
+				cfg := currentBackendAccessConfig()
+				if backendPasswordRequiredAt(cfg, time.Now()) && !validBackendCookie(c, cfg) {
+					if !endDeniedBrowserSession(c, cfg, "/dashboard/") {
+						return
+					}
+					c.Set(jwtClaimKeyID, "")
+					c.Next()
+					return
+				}
+			}
 			model.UnblockIP(singleton.DB, realIP, model.BlockIDToken)
 			c.Set(mw.IdentityKey, identity)
 		} else {

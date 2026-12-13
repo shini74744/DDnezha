@@ -1,8 +1,8 @@
 import type React from "react";
 import { LoginClientContext, useLoginClient, useLoginUser } from "@/hooks/use-login-user";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { onSessionEnded } from "../../../shared/session-ended";
-import { cancelSessionRenewal, readCookie } from "../../../shared/session-renewal";
+import { announceSessionEnded, onSessionEnded } from "../../../shared/session-ended";
+import { cancelSessionRenewal, readCookie, sessionIdentity, SESSION_EXPIRED_EVENT, watchBrowserSession, type SessionExpiry } from "../../../shared/session-renewal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NezhaWebsocketResponse } from "@/types/nezha-api";
 import {
@@ -15,7 +15,7 @@ interface WebSocketProviderProps {
 	children: React.ReactNode;
 	authenticated?: boolean;
  viewerId?: number;
- onSessionClosed?: () => void;
+ onSessionClosed?: (socketIdentity: string) => void;
 }
 
 type RawNezhaWebsocketResponse = Omit<
@@ -46,23 +46,44 @@ function normalizeWebSocketResponse(data: unknown): NezhaWebsocketResponse {
 export function AuthenticatedWebSocketProvider(props: Omit<WebSocketProviderProps, "authenticated">) {
  const { isLogin, viewer } = useLoginUser();
  const loginClient = useLoginClient();
- const verifySession = useCallback(() => {
-  void loginClient.invalidateQueries({queryKey: ["login-user"], exact: true});
+ const clearViewer = useCallback((token: string, broadcast = true) => {
+  if (readCookie("nz-jwt") !== token) return;
+  const filter = { queryKey: ["login-user"], exact: true };
+  void loginClient.cancelQueries(filter);
+  cancelSessionRenewal();
+  if (token) document.cookie = "nz-jwt=; Max-Age=0; Path=/; SameSite=Lax";
+  loginClient.setQueryData(filter.queryKey, null);
+  if (broadcast) announceSessionEnded();
  }, [loginClient]);
+ const verifySession = useCallback((socketIdentity: string) => {
+  const token = readCookie("nz-jwt");
+  // A delayed close from a previous login must never sign out the new viewer.
+  if (token && sessionIdentity(token) !== socketIdentity) {
+   void loginClient.invalidateQueries({ queryKey: ["login-user"], exact: true });
+   return;
+  }
+  clearViewer(token);
+ }, [clearViewer, loginClient]);
  // A new viewer gets a new data cache and socket. Old responses, chart history,
  // and the guest's earlier "show hidden" choice cannot cross this boundary.
  const dataClient = useMemo(() => new QueryClient(), [viewer]);
- useEffect(() => onSessionEnded(() => {
-  const filter = { queryKey: ["login-user"], exact: true };
-  void loginClient.cancelQueries(filter);
-  if (readCookie("nz-jwt")) {
-   // A newer login can win a race with delivery from another tab.
-   void loginClient.invalidateQueries(filter);
-  } else {
-   cancelSessionRenewal();
-   loginClient.setQueryData(filter.queryKey, null);
-  }
- }), [loginClient]);
+ useEffect(() => {
+  const off = onSessionEnded(() => {
+   if (!readCookie("nz-jwt")) clearViewer("", false);
+   else void loginClient.invalidateQueries({ queryKey: ["login-user"], exact: true });
+  });
+  const expired = (event: Event) => {
+   const detail = (event as CustomEvent<SessionExpiry | undefined>).detail;
+   if (detail) clearViewer(detail.token);
+  };
+  window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+  const stop = isLogin ? watchBrowserSession(clearViewer) : undefined;
+  return () => {
+   off();
+   stop?.();
+   window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  };
+ }, [clearViewer, loginClient, isLogin]);
  return <LoginClientContext.Provider value={loginClient}>
   <QueryClientProvider client={dataClient}>
    <WebSocketProvider key={viewer} {...props} authenticated={isLogin} viewerId={viewer} onSessionClosed={verifySession} />
@@ -129,6 +150,7 @@ export const WebSocketProvider: React.FC<WebSocketProviderProps> = ({
    const wsUrl = new URL(url, window.location.origin);
    wsUrl.protocol = wsUrl.protocol.replace("http", "ws");
    const publicNotes = new Map<number, string>();
+   const socketIdentity = sessionIdentity(readCookie("nz-jwt"));
    const socket = new WebSocket(wsUrl.toString());
    ws.current = socket;
    lastMessageAt.current = Date.now();
@@ -147,7 +169,7 @@ export const WebSocketProvider: React.FC<WebSocketProviderProps> = ({
    };
    disconnectStalled.current = disconnected;
    socket.onclose = event => {
-    if (isCurrent() && event?.code === 4001) onSessionClosed?.();
+    if (isCurrent() && event?.code === 4001) onSessionClosed?.(socketIdentity);
     disconnected();
    };
    socket.onerror = disconnected;

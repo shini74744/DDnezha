@@ -180,9 +180,16 @@ func serverStream(c *gin.Context) (any, error) {
 			return nil, newWsError("")
 		default:
 		}
-		if sessionKey != "" && !streamSessionActive(sessionKey) {
-			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "session ended"), time.Now().Add(time.Second))
-			break
+		if sessionKey != "" {
+			active, checkErr := streamSessionStatus(sessionKey)
+			if !active {
+				code, reason := 4001, "session ended"
+				if checkErr != nil {
+					code, reason = websocket.CloseTryAgainLater, "session check unavailable"
+				}
+				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(time.Second))
+				break
+			}
 		}
 		stat, err := getServerStat(publicNoteVersion, userId, isAdmin, patAccessor, patCacheKey)
 		if err != nil {
@@ -211,10 +218,14 @@ var requestGroup singleflight.Group
 // Guest and PAT streams do not use JWT sessions. For signed-in streams check
 // the indexed session row before sending the next privileged snapshot.
 func streamSessionActive(key string) bool {
+	active, _ := streamSessionStatus(key)
+	return active
+}
+func streamSessionStatus(key string) (bool, error) {
 	var count int64
 	err := singleton.DB.Model(&model.JWTSession{}).
 		Where("key_id = ? AND revoked_at IS NULL AND expires_at > ?", key, time.Now()).Count(&count).Error
-	return err == nil && count == 1
+	return err == nil && count == 1, err
 }
 
 type serverStatFrame struct {

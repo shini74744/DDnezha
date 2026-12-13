@@ -1,19 +1,24 @@
-import { renewSessionIfNeeded } from "../../../shared/session-renewal";
+import { readCookie, renewSessionIfNeeded, notifySessionExpired } from "../../../shared/session-renewal";
 import type { LoginUserResponse, MetricPeriod, MetricType, MonitorResponse, ServerGroupResponse, ServerMetricsResponse, ServiceResponse, SettingResponse } from "@/types/nezha-api";
 import { ApiError, requestJson } from "./request-json";
 
 export const fetchServerGroup = (): Promise<ServerGroupResponse> => requestJson("/api/v1/server-group");
 
 export const fetchLoginUser = async ({ signal }: { signal?: AbortSignal } = {}): Promise<LoginUserResponse | null> => {
+ const token = readCookie("nz-jwt");
  let data: LoginUserResponse;
  try { data = await requestJson<LoginUserResponse>("/api/v1/profile", signal); }
  catch (error) {
   // Replace a previously cached identity on an explicit session expiry.
   // Transient network/5xx errors must not masquerade as a logout.
   // This dashboard also reports an expired or absent session as HTTP 200.
-  if (error instanceof ApiError && (error.status === 401 || (error.status === 200 && error.message === "ApiErrorUnauthorized"))) return null;
+  if (error instanceof ApiError && (error.status === 401 || (error.status === 200 && error.message === "ApiErrorUnauthorized"))) {
+   if (token && !signal?.aborted && token === readCookie("nz-jwt")) notifySessionExpired({ token });
+   return null;
+  }
   throw error;
  }
+ if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
  if (data.data?.id) void renewSessionIfNeeded(data.data.id);
  return data;
 };
