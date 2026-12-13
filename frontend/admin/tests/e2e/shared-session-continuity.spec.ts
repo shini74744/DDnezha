@@ -31,6 +31,14 @@ for (const variant of ["default", "doraemon"]) for (const width of [390, 1440]) 
    ;(window as any).__renewalResponsesRead = 0
    const original = window.fetch.bind(window)
    window.fetch = async (...args) => {
+    // Capture the browser clock at request time. A full document redirect can
+    // destroy the caller before Playwright handles its final request.
+    const path = new URL(args[0] instanceof Request ? args[0].url : String(args[0]), location.href)
+    if (path.origin === location.origin && ["/api/v1/profile", "/api/v1/refresh-token"].includes(path.pathname)) {
+        const headers = new Headers(args[1]?.headers ?? (args[0] instanceof Request ? args[0].headers : undefined))
+        headers.set("X-Fixture-Time", String(Date.now()))
+        args[1] = { ...args[1], headers }
+    }
     const response = await original(...args)
     if (String(args[0]).includes("/api/v1/refresh-token")) {
      const json = response.json.bind(response)
@@ -58,7 +66,8 @@ for (const variant of ["default", "doraemon"]) for (const width of [390, 1440]) 
     const path = new URL(route.request().url())
     if (path.origin !== origin) return route.abort()
     if (!path.pathname.startsWith("/api/")) return route.continue()
-    const now = await page.evaluate(() => Date.now())
+    const now = Number(route.request().headers()["x-fixture-time"])
+    if (["/api/v1/profile", "/api/v1/refresh-token"].includes(path.pathname)) expect(Number.isFinite(now)).toBe(true)
     if (path.pathname === "/api/v1/refresh-token") {
      expect(route.request().headers()["x-csrf-token"]).toBe("fixture-csrf")
      if (now >= expires) {

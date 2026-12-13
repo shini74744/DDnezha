@@ -14,6 +14,14 @@ async function setup(page: Page, width = 1440) {
         ;(window as any).__renewalResponsesRead = 0
         const nativeFetch = window.fetch.bind(window)
         window.fetch = async (...args) => {
+            // Capture the browser clock at request time. A full document redirect can
+            // destroy the caller before Playwright handles its final request.
+            const path = new URL(args[0] instanceof Request ? args[0].url : String(args[0]), location.href)
+            if (path.origin === location.origin && ["/api/v1/profile", "/api/v1/refresh-token"].includes(path.pathname)) {
+                const headers = new Headers(args[1]?.headers ?? (args[0] instanceof Request ? args[0].headers : undefined))
+                headers.set("X-Fixture-Time", String(Date.now()))
+                args[1] = { ...args[1], headers }
+            }
             const response = await nativeFetch(...args)
             if (String(args[0]).includes("/api/v1/refresh-token")) {
                 const json = response.json.bind(response)
@@ -36,7 +44,8 @@ async function setup(page: Page, width = 1440) {
     page.on("pageerror", error => state.errors.push(error.message))
     await page.route("**/api/v1/**", async route => {
         const path = new URL(route.request().url()).pathname
-        const now = await page.evaluate(() => Date.now())
+        const now = Number(route.request().headers()["x-fixture-time"])
+            if (["/api/v1/profile", "/api/v1/refresh-token"].includes(path)) expect(Number.isFinite(now)).toBe(true)
         if (path === "/api/v1/refresh-token") {
             state.attempts++
             expect(route.request().method()).toBe("POST")
