@@ -13,7 +13,7 @@ import (
 	"syscall"
 )
 
-var version = "v0.1.3"
+var version = "v0.1.4"
 
 func main() {
 	var config, key, user, directory, public string

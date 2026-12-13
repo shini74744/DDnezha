@@ -81,7 +81,7 @@ func deleteServersAndUninstall(c *gin.Context, ids []uint64) (*ServerDeleteResul
 	for _, id := range ids {
 		server, ok := singleton.ServerShared.Get(id)
 		if !ok || server == nil {
-			return nil, errors.New("节点不存在，请刷新列表")
+			return nil, missingResourceError(c, errors.New("节点不存在，请刷新列表"))
 		}
 		if !server.HasPermission(c) {
 			return nil, singleton.Localizer.ErrorT("permission denied")

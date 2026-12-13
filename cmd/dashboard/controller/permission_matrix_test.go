@@ -411,11 +411,12 @@ func TestAssertOwnsNotificationGroup(t *testing.T) {
 	assert.NoError(t, assertOwnsNotificationGroup(memberCtx, 0))
 	assert.NoError(t, assertOwnsNotificationGroup(memberCtx, 8))
 	assert.Error(t, assertOwnsNotificationGroup(memberCtx, 7))
-	assert.ErrorContains(t, assertOwnsNotificationGroup(memberCtx, 9999), "does not exist")
+	assert.EqualError(t, assertOwnsNotificationGroup(memberCtx, 9999), assertOwnsNotificationGroup(memberCtx, 7).Error())
 
 	adminCtx := newAdminValidationContext(t)
 	assert.NoError(t, assertOwnsNotificationGroup(adminCtx, 7))
 	assert.NoError(t, assertOwnsNotificationGroup(adminCtx, 8))
+	assert.ErrorContains(t, assertOwnsNotificationGroup(adminCtx, 9999), "does not exist")
 }
 
 func TestListServerGroupFiltersByOwnership(t *testing.T) {

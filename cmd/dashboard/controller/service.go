@@ -524,6 +524,11 @@ func createService(c *gin.Context) (uint64, error) {
 	m.RecoverTriggerTasks = mf.RecoverTriggerTasks
 	m.FailTriggerTasks = mf.FailTriggerTasks
 
+	// Before normalization, which drops unknown task IDs and so let them
+	// through while another user's were refused.
+	if err := checkTriggerTaskReferences(c, nil, m.FailTriggerTasks, m.RecoverTriggerTasks); err != nil {
+		return 0, err
+	}
 	normalizeServiceReferences(&m)
 	if err := validateServers(c, &m); err != nil {
 		return 0, err
@@ -576,7 +581,7 @@ func updateService(c *gin.Context) (any, error) {
 
 	var m model.Service
 	if err := singleton.DB.First(&m, id).Error; err != nil {
-		return nil, singleton.Localizer.ErrorT("service id %d does not exist", id)
+		return nil, missingResourceError(c, singleton.Localizer.ErrorT("service id %d does not exist", id))
 	}
 
 	if !m.HasPermission(c) {
@@ -597,6 +602,7 @@ func updateService(c *gin.Context) (any, error) {
 			return 0, err
 		}
 	}
+	storedTriggerTasks := slices.Concat(m.FailTriggerTasks, m.RecoverTriggerTasks)
 	m.Name = mf.Name
 	m.Target = strings.TrimSpace(mf.Target)
 	m.Type = mf.Type
@@ -613,6 +619,11 @@ func updateService(c *gin.Context) (any, error) {
 	m.RecoverTriggerTasks = mf.RecoverTriggerTasks
 	m.FailTriggerTasks = mf.FailTriggerTasks
 
+	// Before normalization, which drops unknown task IDs and so let them
+	// through while another user's were refused.
+	if err := checkTriggerTaskReferences(c, storedTriggerTasks, m.FailTriggerTasks, m.RecoverTriggerTasks); err != nil {
+		return 0, err
+	}
 	normalizeServiceReferences(&m)
 	if err := validateServers(c, &m); err != nil {
 		return 0, err
@@ -667,13 +678,19 @@ func batchDeleteService(c *gin.Context) (any, error) {
 		}
 	}
 
+	// Only the caller's rows: see deletableRowIDs.
+	var deleted []uint64
 	err := singleton.DB.Transaction(func(tx *gorm.DB) error {
-		return tx.Unscoped().Delete(&model.Service{}, "id in (?)", ids).Error
+		var err error
+		if deleted, err = deletableRowIDs(tx, c, &model.Service{}, ids); err != nil || len(deleted) == 0 {
+			return err
+		}
+		return tx.Unscoped().Delete(&model.Service{}, "id in (?)", deleted).Error
 	})
 	if err != nil {
 		return nil, err
 	}
-	singleton.ServiceSentinelShared.Delete(ids)
+	singleton.ServiceSentinelShared.Delete(deleted)
 	singleton.ServiceSentinelShared.UpdateServiceList()
 	return nil, nil
 }
@@ -689,6 +706,8 @@ func validateServers(c *gin.Context, ss *model.Service) error {
 	if err := rejectImplicitServiceCoverForLimitedPAT(c, ss.Cover, ss.SkipServers, ss.GetUserID()); err != nil {
 		return err
 	}
+	// 受限 PAT 的 CoverAll 必须固化为写入时可达的服务器（GHSA-53gj-x4j5-53vc）。
+	pinServiceCoverAllForLimitedPAT(c, ss)
 
 	if !singleton.CronShared.CheckPermission(c, slices.Values(ss.FailTriggerTasks)) {
 		return singleton.Localizer.ErrorT("permission denied")

@@ -71,8 +71,8 @@ func (m *Manager) SetupCommand(id uint64) (string, error) {
 	return receiverInstallCommand(t.User, t.Directory, publicKey, t.Port), nil
 }
 
-const ReceiverVersion = "v0.1.3"
-const receiverInstallerSHA256 = "bdf804dd7ea07fac62afa1d66d274cf2e9518381128470d73d32b941ed11397c"
+const ReceiverVersion = "v0.1.4"
+const receiverInstallerSHA256 = "61591520e885e0e3b3f96f553a0d12ae17337f20e960aa762c22e18ccf7c2937"
 
 func receiverInstallCommand(user, directory, publicKey string, port int) string {
 	return fmt.Sprintf(`sh <<'DDNEZHA_BACKUP_INSTALL'

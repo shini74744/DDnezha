@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -32,12 +34,17 @@ const (
 	maxRulesPerAlertRule = 64
 )
 
-// restRequestBodyLimitMiddleware 在 handler 解析请求体前装上 MaxBytesReader。
-// 必须挂在路由组上：gin 的 ShouldBindJSON 会完整读取请求体。
+// Read bounded JSON before authentication so a delayed request cannot use a revoked credential.
+// Streaming transfers are outside this group.
 func restRequestBodyLimitMiddleware(maxBytes int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Body != nil && c.Request.Body != http.NoBody {
-			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
+			body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes))
+			if err != nil {
+				c.AbortWithStatusJSON(http.StatusBadRequest, model.CommonResponse[any]{Error: err.Error()})
+				return
+			}
+			c.Request.Body = io.NopCloser(bytes.NewReader(body))
 		}
 		c.Next()
 	}

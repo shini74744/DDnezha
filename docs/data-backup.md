@@ -34,7 +34,7 @@ Windows 面板的历史监控引擎存在在线快照清理限制，启用历史
 
 每台目标可设置保留 1 至 1000 份，默认 15 份，从服务器列表选择及手动添加均支持。只有新备份完整校验成功并保存记录后才清理旧包；失败、取消不触发清理。最新保留点依赖的基础和增量包、正在下载的包一并保留，因此实际文件数可能暂时超过设置数量。只清理当前连接、目录中由本面板记录的新备份，不按目录文件名猜测并删除未知历史文件；旧版本没有归属记录的文件保留。清理失败会显示原因，已完成的新备份仍可下载。
 
-旧独立接收端需要更新至 backup-v0.1.3 才支持旧包清理，可重新执行该目标生成的专属安装命令；更新保留接收端身份、公钥授权和备份文件，无需升级服务器 Agent。已有 SFTP 账号需具备相应目录的删除权限。面板准备快照时检查数据库副本与预留空间；运行中至少保留 512 MiB，独立接收端写入时至少保留 256 MiB。
+旧包清理自 backup-v0.1.3 起可用。为修复 SFTP 服务端的已知安全问题，请将独立接收端升级至 backup-v0.1.4，可重新执行该目标生成的专属安装命令。更新保留接收端身份、公钥授权和备份文件，无需升级服务器 Agent。已有 SFTP 账号需具备相应目录的删除权限。面板准备快照时检查数据库副本与预留空间；运行中至少保留 512 MiB，独立接收端写入时至少保留 256 MiB。
 
 ## 数据保护
 
@@ -56,7 +56,7 @@ SQLite 使用固定读取视图生成一致快照，持续写入不会让备份�
 
 ## 增量恢复工具
 
-从 [backup-v0.1.3 Release](https://github.com/shini74744/DDnezha/releases/tag/backup-v0.1.3) 下载匹配本地系统的 ddnezha-backup-restore，核对 SHA256SUMS。支持 Linux amd64/arm64/armv7、macOS amd64/arm64 和 Windows amd64/arm64。此工具只在本地恢复，不安装服务、不连接面板。
+从 [backup-v0.1.4 Release](https://github.com/shini74744/DDnezha/releases/tag/backup-v0.1.4) 下载匹配本地系统的 ddnezha-backup-restore，核对 SHA256SUMS。支持 Linux amd64/arm64/armv7、macOS amd64/arm64 和 Windows amd64/arm64。此工具只在本地恢复，不安装服务、不连接面板。
 
 先解开下载的外层 .tar 包到独立目录，再在该目录执行：
 
@@ -102,7 +102,7 @@ age --decrypt -o "解密后的备份.tar.gz" "实际备份文件名.tar.gz.age"
 4. 正式替换前停止面板，保留现有数据副本。按原部署方式恢复 data 目录中的数据库、配置、密钥、上传文件和 tsdb 历史数据，恢复适当的目录属主。
 5. 如原来使用自定义配置、数据库或 TSDB 路径，将包内 data/config.yaml、data/sqlite.db、data/tsdb 放回对应路径。先在隔离环境验证登录、服务器配置及历史曲线，再正式启动。
 
-安装文件位于 backup/scripts/install.sh；独立接收端源码位于 cmd/backup-receiver 和 pkg/backupreceiver。发布版本使用 backup-v0.1.3 标签及同名 Release，包含各架构二进制和 SHA256SUMS。面板生成的命令绑定该版本与安装脚本校验值，避免运行漂移的安装脚本。
+安装文件位于 backup/scripts/install.sh；独立接收端源码位于 cmd/backup-receiver 和 pkg/backupreceiver。发布版本使用 backup-v0.1.4 标签及同名 Release，包含各架构二进制和 SHA256SUMS。面板生成的命令绑定该版本与安装脚本校验值，避免运行漂移的安装脚本。
 
 ## 接口权限
 

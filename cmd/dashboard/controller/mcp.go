@@ -358,6 +358,10 @@ func handleToolsCall(c *gin.Context, req *jsonRPCRequest, tok *model.APIToken) {
 		c.Request = c.Request.WithContext(callCtx)
 	}
 
+	if err := revalidateMCPCallCredential(c, tok); err != nil {
+		finish(model.MCPOutcomeScopeDenied, model.MCPOutcomeScopeDenied, err.Error(), nil)
+		return
+	}
 	result, err := tool.Handler(c, p.Arguments)
 	if err != nil {
 		code, msg := classifyToolError(err)
@@ -471,6 +475,30 @@ var (
 
 // --- 共用工具 ---
 
+var errMCPCredentialInvalid = errors.New("api token no longer valid")
+
+// Recheck after reading the request and registering cancellation. Never dispatch
+// with the earlier principal if the token, its scope or its owner changed.
+func revalidateMCPCallCredential(c *gin.Context, tok *model.APIToken) error {
+	if tok == nil || tok.ID == 0 {
+		return errMCPCredentialInvalid
+	}
+	db := singleton.DB.WithContext(c.Request.Context())
+	var current model.APIToken
+	if err := db.First(&current, tok.ID).Error; err != nil ||
+		current.UserID != tok.UserID || current.TokenHash != tok.TokenHash ||
+		current.ScopesCSV != tok.ScopesCSV || current.ServersCSV != tok.ServersCSV ||
+		current.UserVersion != tok.UserVersion || current.IsExpired(time.Now()) {
+		return errMCPCredentialInvalid
+	}
+	var owner model.User
+	if db.First(&owner, tok.UserID).Error != nil || owner.TokenVersion != current.UserVersion {
+		return errMCPCredentialInvalid
+	}
+	c.Set(model.CtxKeyAuthorizedUser, &owner)
+	return nil
+}
+
 var errNoToken = errors.New("no api token in context")
 
 // decodeToolArgs 是 tool handler 用来反序列化 arguments 的辅助。
@@ -496,6 +524,9 @@ func requireServerAccess(c *gin.Context, serverID uint64) (*model.Server, error)
 	}
 	server, _ := singleton.ServerShared.Get(serverID)
 	if server == nil {
+		if !callerIsAdmin(c) {
+			return nil, errMCPPermDenied
+		}
 		return nil, errMCPServerOffline
 	}
 	if !server.HasPermission(c) {

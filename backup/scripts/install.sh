@@ -9,7 +9,7 @@ fail() { printf 'DDNEZHA_BACKUP_ERROR: %s\n' "$*" >&2; exit 1; }
 : "${DDNZ_BACKUP_PUBLIC_KEY:?缺少面板公钥}"
 : "${DDNZ_BACKUP_DIRECTORY:=/var/lib/ddnezha-backup/backups}"
 : "${DDNZ_BACKUP_PORT:=2022}"
-version=v0.1.3
+version=v0.1.4
 case "$(uname -m)" in
  x86_64|amd64) arch=amd64 ;;
  aarch64|arm64) arch=arm64 ;;
@@ -74,8 +74,8 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 mkdir "$install_lock" 2>/dev/null || fail '已有接收端安装任务正在执行，请稍后重试'
 lock_owned=yes
-asset="ddnezha-backup-linux-$arch"
-base="https://github.com/shini74744/nezha/releases/download/backup-$version"
+asset="ddnezha-backup-receiver-linux-$arch"
+base="https://github.com/shini74744/DDnezha/releases/download/backup-$version"
 download "$base/$asset" "$tmp/receiver"
 download "$base/SHA256SUMS" "$tmp/SHA256SUMS"
 checksum=$(awk -v name="$asset" '{gsub(/\r$/, ""); if ($2==name || $2=="*" name) print $1}' "$tmp/SHA256SUMS")

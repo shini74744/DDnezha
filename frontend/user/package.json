@@ -55,13 +55,13 @@
 		"d3-geo": "3.1.1",
 		"dayjs": "1.11.21",
 		"i18n-iso-countries": "7.14.0",
-		"i18next": "26.3.1",
+		"i18next": "26.3.4",
 		"lucide-react": "1.17.0",
 		"luxon": "3.7.2",
 		"react": "19.2.7",
 		"react-dom": "19.2.7",
 		"react-i18next": "17.0.8",
-		"react-router-dom": "^7.18.1",
+		"react-router-dom": "^7.18.7",
 		"recharts": "3.8.1",
 		"sakana-widget": "3.1.0",
 		"sonner": "2.0.7",
@@ -81,12 +81,12 @@
 		"@vitest/coverage-v8": "^4.1.9",
 		"globals": "17.6.0",
 		"jsdom": "^29.1.1",
-		"postcss": "8.5.15",
+		"postcss": "8.5.35",
 		"tailwindcss": "^4.3.2",
 		"typescript": "^7.0.2",
-		"vite": "^8.1.3",
-		"vitest": "^4.1.9",
-		"ws": "^8.21.0"
+		"vite": "^8.4.2",
+		"vitest": "^4.1.12",
+		"ws": "^8.23.2"
 	},
 	"packageManager": "pnpm@11.5.1+sha512.93f7b57422ea7068257235b4c16eb60762eb68e1dc23723199cc739043ea9be2c4143274a399d8c6defa2b1176226d9ca1c4b63482d6200c1a8fbaa78c1d1485"
 }

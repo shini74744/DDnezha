@@ -86,7 +86,7 @@ func updateServer(c *gin.Context) (any, error) {
 	defer logoLibraryMu.Unlock()
 	var s model.Server
 	if err := singleton.DB.First(&s, id).Error; err != nil {
-		return nil, singleton.Localizer.ErrorT("server id %d does not exist", id)
+		return nil, missingResourceError(c, singleton.Localizer.ErrorT("server id %d does not exist", id))
 	}
 
 	if !s.HasPermission(c) {

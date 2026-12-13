@@ -111,6 +111,11 @@ func createServerGroup(c *gin.Context) (uint64, error) {
 	}
 	sgf.Servers = slices.Compact(sgf.Servers)
 
+	if ok, err := serversUsableByCaller(c, sgf.Servers); err != nil {
+		return 0, newGormError("%v", err)
+	} else if !ok {
+		return 0, singleton.Localizer.ErrorT("permission denied")
+	}
 	if !singleton.ServerShared.CheckPermission(c, slices.Values(sgf.Servers)) {
 		return 0, singleton.Localizer.ErrorT("permission denied")
 	}
@@ -185,17 +190,22 @@ func updateServerGroup(c *gin.Context) (any, error) {
 	}
 	sg.Servers = slices.Compact(sg.Servers)
 
+	if ok, err := serversUsableByCaller(c, sg.Servers); err != nil {
+		return nil, newGormError("%v", err)
+	} else if !ok {
+		return nil, singleton.Localizer.ErrorT("permission denied")
+	}
 	if !singleton.ServerShared.CheckPermission(c, slices.Values(sg.Servers)) {
 		return nil, singleton.Localizer.ErrorT("permission denied")
 	}
 
 	var sgDB model.ServerGroup
 	if err := singleton.DB.First(&sgDB, id).Error; err != nil {
-		return nil, singleton.Localizer.ErrorT("group id %d does not exist", id)
+		return nil, missingResourceError(c, singleton.Localizer.ErrorT("group id %d does not exist", id))
 	}
 
 	if !sgDB.HasPermission(c) {
-		return nil, singleton.Localizer.ErrorT("unauthorized")
+		return nil, singleton.Localizer.ErrorT("permission denied")
 	}
 
 	if !patGroupMembershipAccessAllowed(c, sgDB.ID) {
@@ -298,6 +308,9 @@ func batchDeleteServerGroup(c *gin.Context) (any, error) {
 		}
 	}
 
+	if !callerIsAdmin(c) && len(sg) != len(sgs) {
+		return nil, singleton.Localizer.ErrorT("permission denied")
+	}
 	var revisions map[uint64]string
 	if err := json.Unmarshal([]byte(c.Query("revisions")), &revisions); err != nil || len(sg) != len(sgs) {
 		return nil, errors.New("分组已变化或 ID 已重新分配，请刷新列表后重试")
@@ -308,10 +321,17 @@ func batchDeleteServerGroup(c *gin.Context) (any, error) {
 		}
 	}
 	err := model.WithServerOperation(singleton.DB, model.ServerOperationActorFromContext(c), "group", nil, func(tx *gorm.DB) error {
-		if err := tx.Unscoped().Delete(&model.ServerGroup{}, "id in (?)", sgs).Error; err != nil {
+		deleted, err := deletableRowIDs(tx, c, &model.ServerGroup{}, sgs)
+		if err != nil {
 			return err
 		}
-		if err := tx.Unscoped().Delete(&model.ServerGroupServer{}, "server_group_id in (?)", sgs).Error; err != nil {
+		if len(deleted) != len(sgs) {
+			return singleton.Localizer.ErrorT("permission denied")
+		}
+		if err := tx.Unscoped().Delete(&model.ServerGroup{}, "id in (?)", deleted).Error; err != nil {
+			return err
+		}
+		if err := tx.Unscoped().Delete(&model.ServerGroupServer{}, "server_group_id in (?)", deleted).Error; err != nil {
 			return err
 		}
 		return model.CompactServerGroupIDs(tx)
@@ -322,4 +342,21 @@ func batchDeleteServerGroup(c *gin.Context) (any, error) {
 	}
 
 	return nil, nil
+}
+
+// serversUsableByCaller reports whether every ID in ids is a server the
+// caller may put into a group: any existing server for an administrator,
+// only their own servers otherwise. Unknown and foreign IDs give the same
+// answer; the registry check skips unknown IDs and the old existence count
+// ran separately, so the two errors told members which server IDs exist.
+func serversUsableByCaller(c *gin.Context, ids []uint64) (bool, error) {
+	query := singleton.DB.Model(&model.Server{}).Where("id in (?)", ids)
+	if !callerIsAdmin(c) {
+		query = query.Where("user_id = ?", getUid(c))
+	}
+	var count int64
+	if err := query.Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count == int64(len(ids)), nil
 }
