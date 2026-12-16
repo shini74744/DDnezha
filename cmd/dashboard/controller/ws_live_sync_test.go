@@ -109,6 +109,10 @@ func TestLiveServerNotesMarshalError(t *testing.T) {
 
 func TestLiveServerStreamUpdatesWithoutReconnect(t *testing.T) {
 	setupServerGroupVisibilityFixture(t)
+	// The stream checks the current web access policy on each frame.
+	previousConfig := singleton.Conf
+	singleton.Conf = &singleton.ConfigClass{Config: &model.Config{}}
+	t.Cleanup(func() { singleton.Conf = previousConfig })
 	previousUpgrader := upgrader
 	upgrader = &websocket.Upgrader{}
 	t.Cleanup(func() { upgrader = previousUpgrader })
