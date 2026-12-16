@@ -14,6 +14,7 @@ import (
 	"time"
 )
 
+// #nosec G101 -- The keys are request route templates and the values are audit display labels.
 var adminOperations = map[string]string{
 	"/agent-credentials/issue": "签发 Agent 凭证", "/agent-credentials/reuse": "重新签发 Agent 凭证", "/agent-credentials/delete": "删除 Agent 凭证", "/agent-credentials/migrate": "迁移 Agent 凭证",
 	"/waf/credentials/admit": "允许 Agent 注册", "/waf/release-uuid": "解除 UUID 限制", "/server/replacement-command": "生成替换安装命令",
@@ -30,6 +31,8 @@ var adminOperations = map[string]string{
 	"/setting": "修改系统设置", "/setting/appearance": "修改前台美化", "/setting/dashboard-appearance": "修改后台美化", "/setting/access-passwords": "访问密码设置",
 	"/setting/link-atlas": "修改链路星图", "/server/:id": "编辑服务器", "/user": "添加用户", "/batch-delete/user": "删除用户", "/maintenance": "系统维护",
 }
+
+// #nosec G101 -- The keys are resource names and the values are audit display labels.
 var adminResources = map[string]string{
 	"server": "服务器", "batch-delete": "批量删除", "terminal-sessions": "终端会话", "terminal-commands": "快捷命令", "agent-credentials": "Agent 认证",
 	"server-group": "服务器分组", "logo": "厂商图标", "setting": "系统设置", "backup": "数据备份", "waf": "安全防护", "alert-rule": "告警规则", "service": "监控服务",

@@ -28,6 +28,7 @@ type dangerPolicy struct {
 	Revision string   `json:"revision"`
 }
 
+// #nosec G101 -- Dangerous action IDs map to public UI labels only.
 var dangerLabels = map[string]string{
 	"ssh": "连接网页 SSH", "commands": "执行命令或更改任务", "delete": "删除服务器",
 	"agent": "更新或卸载 Agent", "token": "创建高权限 API 令牌", "password": "修改账号密码",
