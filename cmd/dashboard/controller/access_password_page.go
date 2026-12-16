@@ -37,6 +37,9 @@ var accessGlobeCSP = func() string {
 //go:embed access_network.css
 var accessNetworkCSS string
 
+//go:embed mapdata/cirrus.jpg
+var accessCloudPhoto []byte
+
 //go:embed mapdata/galactic-sky.webp
 var accessSkyPhoto []byte
 
@@ -49,21 +52,23 @@ var accessSkyStars []byte
 var accessSkyCatalog = base64.StdEncoding.EncodeToString(accessSkyStars)
 
 // The image is public art and may be cached independently of password-gated pages.
+const accessCloudPath = "/access-media/cirrus-ce047116bb20.jpg"
 const accessSkyPath = "/access-media/galactic-sky-f1af01d7283e.webp"
 const accessDustPath = "/access-media/galactic-dust-8d65591e13d4.webp"
 
 func registerAccessSky(r *gin.Engine) {
-	register := func(path string, image []byte) {
+	register := func(path, mime string, image []byte) {
 		serve := func(c *gin.Context) {
 			c.Header("Cache-Control", "public, max-age=31536000, immutable")
-			c.Header("Content-Type", "image/webp")
+			c.Header("Content-Type", mime)
 			http.ServeContent(c.Writer, c.Request, path, time.Time{}, bytes.NewReader(image))
 		}
 		r.GET(path, serve)
 		r.HEAD(path, serve)
 	}
-	register(accessSkyPath, accessSkyPhoto)
-	register(accessDustPath, accessSkyDust)
+	register(accessSkyPath, "image/webp", accessSkyPhoto)
+	register(accessCloudPath, "image/jpeg", accessCloudPhoto)
+	register(accessDustPath, "image/webp", accessSkyDust)
 }
 
 type accessPasswordPage struct {
@@ -84,6 +89,13 @@ func serveAccessPasswordPage(c *gin.Context, page accessPasswordPage, status int
 	csp := "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 	mapLegend := ""
 	backendStyle := ""
+	if !page.Backend && !page.Paper {
+		pageClass = "orbit"
+		backdrop = orbitMarkup + "<script>" + orbitJS + "</script>"
+		backendStyle = "<style>body.orbit{--cloud-photo:url('" + accessCloudPath + "');--milky-way:url('" + accessSkyPath + "')}\n" + orbitCSS + "</style>"
+		mapLegend = `<a class="sky-source" href="https://www.eso.org/public/images/eso0932a/" target="_blank" rel="noopener noreferrer" title="银河全景裁切与调色 · CC BY 4.0">ESO / S. Brunier</a>`
+		csp += "; img-src 'self'" + orbitCSP
+	}
 	if page.Paper && !page.Backend {
 		pageClass = "paper"
 		context = "纸间 · 监控访问"

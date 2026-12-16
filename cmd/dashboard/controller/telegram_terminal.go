@@ -107,8 +107,8 @@ func tgTerminalCurrent(g tgTerminalGrant) (*model.User, bool) {
 		return nil, false
 	}
 	var user model.User
-	if singleton.DB.Select("id", "role", "token_version").First(&user, g.UserID).Error != nil ||
-		(user.Role != model.RoleAdmin && user.Role != model.RoleMember) ||
+	if singleton.DB.Select("id", "role", "token_version", "danger_policy").First(&user, g.UserID).Error != nil ||
+		dangerRestricted(&user, "ssh") || (user.Role != model.RoleAdmin && user.Role != model.RoleMember) ||
 		user.TokenVersion != g.TokenVersion || user.Role != g.Role {
 		return nil, false
 	}
@@ -148,8 +148,8 @@ func tgTerminalBootstrap(c *gin.Context) {
 		return
 	}
 	var user model.User
-	if singleton.DB.Select("id", "role", "token_version").First(&user, n.UserID).Error != nil ||
-		(user.Role != model.RoleAdmin && user.Role != model.RoleMember) {
+	if singleton.DB.Select("id", "role", "token_version", "danger_policy").First(&user, n.UserID).Error != nil ||
+		dangerRestricted(&user, "ssh") || (user.Role != model.RoleAdmin && user.Role != model.RoleMember) {
 		tgTerminalDeny(c)
 		return
 	}

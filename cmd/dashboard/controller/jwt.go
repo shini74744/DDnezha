@@ -60,6 +60,7 @@ func issueJWTSession(c *gin.Context, user *model.User, jwtTimeoutHours int) (map
 	if err := singleton.DB.Create(&sess).Error; err != nil {
 		return nil, err
 	}
+	auditLogin(c, user.ID, "success")
 	cfg := currentBackendAccessConfig()
 	return map[string]interface{}{
 		jwtClaimBackendGate: cfg.Hash != "" && (validBackendCookie(c, cfg) || !backendPasswordRequiredAt(cfg, now)),

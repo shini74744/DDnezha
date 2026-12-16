@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -68,6 +69,8 @@ type ConfigDashboard struct {
 	AgentRealIPHeader         string                 `koanf:"agent_real_ip_header" json:"agent_real_ip_header,omitempty"` // Agent真实IP
 	UserTemplate              string                 `koanf:"user_template" json:"user_template,omitempty"`
 	AdminTemplate             string                 `koanf:"admin_template" json:"admin_template,omitempty"`
+	FrontendWhitelist         AccessWhitelist        `koanf:"frontend_ip_allowlist" json:"-"`
+	BackendWhitelist          AccessWhitelist        `koanf:"backend_ip_allowlist" json:"-"`
 	FrontendPasswordSchedule  AccessPasswordSchedule `koanf:"frontend_password_schedule" json:"-"`
 	BackendPasswordSchedule   AccessPasswordSchedule `koanf:"backend_password_schedule" json:"-"`
 	FrontendPasswordHash      string                 `koanf:"frontend_password_hash" json:"-"`
@@ -189,6 +192,12 @@ func (c *Config) Read(path string, frontendTemplates []FrontendTemplate) error {
 		return err
 	}
 
+	if err := c.FrontendWhitelist.Normalize(); err != nil {
+		return fmt.Errorf("frontend_ip_allowlist: %w", err)
+	}
+	if err := c.BackendWhitelist.Normalize(); err != nil {
+		return fmt.Errorf("backend_ip_allowlist: %w", err)
+	}
 	if c.OnlineStatsDays < MinOnlineStatsDays || c.OnlineStatsDays > MaxOnlineStatsDays {
 		c.OnlineStatsDays = DefaultOnlineStatsDays
 	}
@@ -371,6 +380,8 @@ func (c *Config) save() error {
 		ConnectivityConfig            string                 `json:"connectivity_config,omitempty"`
 		AppearanceLegacyCode          string                 `json:"appearance_legacy_code,omitempty"`
 		DashboardAppearanceLegacyCode string                 `json:"dashboard_appearance_legacy_code,omitempty"`
+		FrontendWhitelist             AccessWhitelist        `json:"frontend_ip_allowlist"`
+		BackendWhitelist              AccessWhitelist        `json:"backend_ip_allowlist"`
 		FrontendPasswordSchedule      AccessPasswordSchedule `json:"frontend_password_schedule"`
 		BackendPasswordSchedule       AccessPasswordSchedule `json:"backend_password_schedule"`
 		FrontendPasswordHash          string                 `json:"frontend_password_hash,omitempty"`
@@ -378,7 +389,7 @@ func (c *Config) save() error {
 		BackendPasswordFailures       int                    `json:"backend_password_failures,omitempty"`
 		BackendPasswordBanMinutes     int                    `json:"backend_password_ban_minutes,omitempty"`
 		JWTSecretKey                  string                 `json:"jwt_secret_key,omitempty"`
-	}{FrontendPasswordSchedule: c.FrontendPasswordSchedule, BackendPasswordSchedule: c.BackendPasswordSchedule, Config: c, ConnectivityConfig: c.ConnectivityConfig, AppearanceLegacyCode: c.AppearanceLegacyCode, DashboardAppearanceLegacyCode: c.DashboardAppearanceLegacyCode, FrontendPasswordHash: c.FrontendPasswordHash, BackendPasswordHash: c.BackendPasswordHash, BackendPasswordFailures: c.BackendPasswordFailures, BackendPasswordBanMinutes: c.BackendPasswordBanMinutes, JWTSecretKey: persistedJWT})
+	}{FrontendWhitelist: c.FrontendWhitelist, BackendWhitelist: c.BackendWhitelist, FrontendPasswordSchedule: c.FrontendPasswordSchedule, BackendPasswordSchedule: c.BackendPasswordSchedule, Config: c, ConnectivityConfig: c.ConnectivityConfig, AppearanceLegacyCode: c.AppearanceLegacyCode, DashboardAppearanceLegacyCode: c.DashboardAppearanceLegacyCode, FrontendPasswordHash: c.FrontendPasswordHash, BackendPasswordHash: c.BackendPasswordHash, BackendPasswordFailures: c.BackendPasswordFailures, BackendPasswordBanMinutes: c.BackendPasswordBanMinutes, JWTSecretKey: persistedJWT})
 	if err != nil {
 		return err
 	}

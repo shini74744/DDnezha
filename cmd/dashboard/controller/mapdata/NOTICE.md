@@ -11,3 +11,7 @@ Route labels identify land near the public route geometry. The generator samples
 ## Milky Way background
 
 The cropped and toned panorama is a photograph by ESO/S. Brunier. The background generator separates its bright stellar cores from the diffuse sky and records their image coordinates, intensities and colours. The renderer assigns illustrative distances for parallax. [Original photograph](https://www.eso.org/public/images/eso0932a/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+## Front gate daylight background
+
+[Cirrus clouds on a sunny day](https://commons.wikimedia.org/wiki/File:Cirrus_clouds_on_a_sunny_day.jpg) by Shocksingularity, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The 960 px JPEG is bundled locally. The night view uses the Milky Way photograph credited above. All globe sites and links are illustrative and generated in the browser.

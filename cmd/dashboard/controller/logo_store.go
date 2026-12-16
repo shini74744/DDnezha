@@ -50,7 +50,7 @@ func serveLogoAsset(c *gin.Context) {
 	c.Header("Content-Type", mime)
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	c.Header("Cache-Control", "public, max-age=31536000, immutable")
+	c.Header("Cache-Control", "private, no-store")
 	c.Header("ETag", `"`+name+`"`)
 	c.File(filepath.Join(logoDirectory, name))
 }

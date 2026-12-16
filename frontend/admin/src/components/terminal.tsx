@@ -416,9 +416,10 @@ export const TerminalPage = ({ targetServerId, telegram = false }: { targetServe
         if (!Number.isSafeInteger(serverId) || serverId < 1) return
         let cancelled = false
         setTerminal(null); setError("")
-        void createSessionTerminal(serverId).then(next => { if (!cancelled) setTerminal(next) })
+        const controller = new AbortController()
+        void createSessionTerminal(serverId, controller.signal).then(next => { if (!cancelled) setTerminal(next) })
             .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "终端连接失败") })
-        return () => { cancelled = true }
+        return () => { cancelled = true; controller.abort() }
     }, [serverId])
     const select = (next: SessionTerminal) => { setOpen(false); setTerminal(next); setConnection(v => v + 1) }
     const keep = async () => {

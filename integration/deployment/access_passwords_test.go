@@ -74,7 +74,7 @@ func TestDashboardAccessPasswords(t *testing.T) {
 		channel := done
 		go func() { channel <- current.Wait(); logfile.Close() }()
 		require.Eventually(t, func() bool {
-			r, e := client.Get(base + "/api/v1/setting")
+			r, e := client.Get(base + "/")
 			if e != nil {
 				return false
 			}
@@ -137,11 +137,17 @@ func TestDashboardAccessPasswords(t *testing.T) {
 		require.Contains(t, body, "ApiErrorUnauthorized")
 		require.NotContains(t, body, "agent_secret")
 	}
-	login()
-	resp, profile := request("GET", "/api/v1/profile", "")
-	require.Equal(t, 200, resp.StatusCode)
-	require.NotContains(t, profile, "agent_secret")
-	resp, _ = request("GET", "/api/v1/server", "")
+	// Neither a guest nor a bare login request may access protected settings.
+	for _, route := range []string{"/api/v1/setting", "/api/v1/ws/server", "/api/v1/server-group", "/api/v1/link-atlas", "/api/v1/server-traffic", "/api/v1/service", "/api/v1/logo/assets/example.png"} {
+		resp, body := request("GET", route, "")
+		require.Equal(t, 401, resp.StatusCode, route)
+		require.Contains(t, resp.Header.Get("Cache-Control"), "no-store")
+		require.NotContains(t, body, "appearance_config")
+		require.NotContains(t, body, "agent_secret")
+	}
+	resp, _ = request("GET", "/api/v1/login-options", "")
+	require.Equal(t, 403, resp.StatusCode)
+	resp, _ = request("POST", "/api/v1/login", `{"username":"admin","password":"admin"}`)
 	require.Equal(t, 403, resp.StatusCode)
 	resp, _ = request("POST", "/api/v1/backend-auth", url.Values{"password": {"fixture-backend"}, "csrf": {csrf[1]}, "next": {"/dashboard/profile"}}.Encode())
 	require.Equal(t, 303, resp.StatusCode)
@@ -150,10 +156,20 @@ func TestDashboardAccessPasswords(t *testing.T) {
 	require.Equal(t, 200, resp.StatusCode)
 	require.Contains(t, html, "/assets/")
 	require.Equal(t, "no-store", resp.Header.Get("Cache-Control"))
-	// Unlocking the gate cannot revive the account session retired by the denied API request.
+	// A verified access password alone is not a signed-in account.
 	requireLoggedOut()
+	resp, options := request("GET", "/api/v1/login-options", "")
+	require.Equal(t, 200, resp.StatusCode)
+	require.Contains(t, options, "oauth2_providers")
+	require.NotContains(t, options, "appearance_config")
+	resp, _ = request("GET", "/api/v1/setting", "")
+	require.Equal(t, 401, resp.StatusCode)
 	login()
-	resp, profile = request("GET", "/api/v1/profile", "")
+	resp, _ = request("GET", "/api/v1/setting", "")
+	require.Equal(t, 200, resp.StatusCode)
+	resp, _ = request("GET", "/api/v1/link-atlas", "")
+	require.Equal(t, 401, resp.StatusCode)
+	resp, profile := request("GET", "/api/v1/profile", "")
 	require.Equal(t, 200, resp.StatusCode)
 	require.Contains(t, profile, "agent_secret")
 	resp, settings := request("GET", "/api/v1/setting/access-passwords", "")
@@ -234,9 +250,8 @@ func TestDashboardAccessPasswords(t *testing.T) {
 	require.Len(t, csrf, 2)
 	resp, _ = request("POST", "/api/v1/backend-auth", url.Values{"password": {"bad"}, "csrf": {csrf[1]}}.Encode())
 	require.Equal(t, 429, resp.StatusCode)
-	// Exercise the IP ban with a fresh account session so JWT rejection cannot mask it.
-	login()
-	resp, _ = request("GET", "/api/v1/server", "")
+	// A banned IP cannot start a fresh account session.
+	resp, _ = request("POST", "/api/v1/login", `{"username":"admin","password":"admin"}`)
 	require.Equal(t, 429, resp.StatusCode)
 	stop()
 	start()
@@ -251,6 +266,10 @@ func TestDashboardAccessPasswords(t *testing.T) {
 	resp, html = request("GET", "/", "")
 	require.Equal(t, 200, resp.StatusCode)
 	require.NotContains(t, html, "访问密码</h1>")
+	resp, settings = request("GET", "/api/v1/setting", "")
+	require.Equal(t, 200, resp.StatusCode)
+	require.NotContains(t, settings, "dashboard_appearance_config")
+	require.NotContains(t, settings, "agent_secret")
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	require.NoError(t, err)
 	defer conn.Close()

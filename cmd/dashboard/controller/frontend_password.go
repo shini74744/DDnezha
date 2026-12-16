@@ -43,32 +43,41 @@ func frontendSignature(secret, hash string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func validFrontendPasswordCookie(c *gin.Context) bool {
-	value, err := c.Cookie(frontendPasswordCookie)
-	if err != nil {
-		return false
+// A browser account authorizes management, not the independent front door.
+// Only a validated, scoped API token is exempt from interactive challenges.
+func frontUnlocked(c *gin.Context) bool {
+	if APITokenFromContext(c) != nil {
+		return true
 	}
-	expected := frontendPasswordSignature()
-	return hmac.Equal([]byte(value), []byte(expected))
+	settingsMutationMu.Lock()
+	required := frontendPasswordRequiredLocked(time.Now())
+	secret, hash := singleton.Conf.JWTSecretKey, singleton.Conf.FrontendPasswordHash
+	settingsMutationMu.Unlock()
+	if !required {
+		return true
+	}
+	value, err := c.Cookie(frontendPasswordCookie)
+	return err == nil && hmac.Equal([]byte(value), []byte(frontendSignature(secret, hash)))
+}
+func requireFrontCookie(c *gin.Context) bool {
+	if frontUnlocked(c) {
+		return true
+	}
+	c.Header("Cache-Control", "private, no-store")
+	c.AbortWithStatusJSON(http.StatusUnauthorized, model.CommonResponse[any]{Success: false, Error: "frontend password required"})
+	return false
 }
 func frontendPasswordGate() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !frontendPasswordRequired() {
-			c.Next()
+		if !requireFrontCookie(c) {
 			return
 		}
-		if _, authorized := c.Get(model.CtxKeyAuthorizedUser); authorized {
-			c.Next()
-			return
+		if _, signed := c.Get(model.CtxKeyAuthorizedUser); signed && APITokenFromContext(c) == nil {
+			if !checkBackendAccess(c, currentBackendAccessConfig(), "/dashboard/") {
+				return
+			}
 		}
-		if validFrontendPasswordCookie(c) {
-			c.Next()
-			return
-		}
-		c.AbortWithStatusJSON(http.StatusUnauthorized, model.CommonResponse[any]{
-			Success: false,
-			Error:   "frontend password required",
-		})
+		c.Next()
 	}
 }
 

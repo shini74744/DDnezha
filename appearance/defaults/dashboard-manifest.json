@@ -125,14 +125,16 @@
       "title": "DDnezha",
       "logo": "https://brand.example.invalid/sample-3.webp",
       "logoHeight": "28px",
-      "avatar": "https://illustration.example.invalid/sample-1"
+      "avatar": "https://illustration.example.invalid/sample-1",
+      "profileAvatar": ""
     },
     "labels": {
       "oldTitle": "旧标题（用于导入对照）",
       "title": "后台标题",
       "logo": "Logo 图片地址",
       "logoHeight": "Logo 高度",
-      "avatar": "头像图片地址"
+      "avatar": "头像图片地址",
+      "profileAvatar": "个人信息大头像图片地址"
     },
     "constraints": {}
   },

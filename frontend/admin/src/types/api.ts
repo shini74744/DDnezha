@@ -823,6 +823,8 @@ export interface ModelTerminalForm {
 }
 
 export interface ModelUser {
+    last_login_ip?: string
+    last_login_at?: string
     agent_secret: string
     created_at: string
     id: number

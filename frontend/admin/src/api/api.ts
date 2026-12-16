@@ -1,5 +1,6 @@
-import { readCookie, renewSessionIfNeeded, notifySessionExpired } from "./session-renewal"
 import { isTelegramTerminal, telegramUIRequest } from "@/lib/terminal-transport"
+
+import { notifySessionExpired, readCookie, renewSessionIfNeeded } from "./session-renewal"
 
 interface CommonResponse<T> {
     success: boolean
@@ -51,41 +52,75 @@ function csrfHeaders(method: FetcherMethod, path: string): Record<string, string
     return token ? { [csrfHeaderName]: token } : {}
 }
 
-export async function fetcher<T>(method: FetcherMethod, path: string, data?: any, signal?: AbortSignal): Promise<T> {
+export async function fetcher<T>(
+    method: FetcherMethod,
+    path: string,
+    data?: any,
+    signal?: AbortSignal,
+): Promise<T> {
     if (isTelegramTerminal()) return telegramUIRequest<T>(method, path, data)
     const requestToken = readCookie("nz-jwt")
     const notifyExpired = (backendAccess?: "required" | "blocked") => {
-        if (isSameOrigin(path) && new URL(path, window.location.origin).pathname !== "/api/v1/login" && readCookie("nz-jwt") === requestToken) notifySessionExpired({ token: requestToken, backendAccess })
+        if (
+            isSameOrigin(path) &&
+            new URL(path, window.location.origin).pathname !== "/api/v1/login" &&
+            readCookie("nz-jwt") === requestToken
+        )
+            notifySessionExpired({ token: requestToken, backendAccess })
     }
-    let response
-    if (method === FetcherMethod.GET || method === FetcherMethod.DELETE) {
-        response = await fetch(buildUrl(path, data), {
-            method: method,
-            signal,
-            headers: csrfHeaders(method, path),
-        })
-    } else {
-        response = await fetch(path, {
-            method: method,
+    const query = method === FetcherMethod.GET || method === FetcherMethod.DELETE
+    const url = query ? buildUrl(path, data) : path
+    const body = query || !data ? null : JSON.stringify(data)
+    const send = (proof?: string) =>
+        fetch(url, {
+            method,
             signal,
             headers: {
-                "Content-Type": "application/json",
+                ...(!query && { "Content-Type": "application/json" }),
                 ...csrfHeaders(method, path),
+                ...(proof && { "X-Nezha-Action-Proof": proof }),
             },
-            body: data ? JSON.stringify(data) : null,
+            ...(query ? {} : { body }),
+            ...(proof && { redirect: "error" as const }),
         })
+    let response = await send()
+    if (
+        response.status === 428 &&
+        isSameOrigin(url) &&
+        !response.redirected &&
+        path !== "/api/v1/profile/danger/verify"
+    ) {
+        const challenge = await response.json()
+        const { promptForAction } = await import("@/components/action-verification")
+        const proof = await promptForAction(challenge, signal)
+        if (signal?.aborted || readCookie("nz-jwt") !== requestToken)
+            throw new Error("登录状态已变化，请重新操作")
+        response = await send(proof)
+        if (response.status === 428) throw new Error("验证已失效，请重新操作")
     }
+
     if (!response.ok) {
         const access = response.headers.get("X-Nezha-Backend-Access")
-        const inDashboard = window.location.pathname === "/dashboard" || window.location.pathname.startsWith("/dashboard/")
+        const inDashboard =
+            window.location.pathname === "/dashboard" ||
+            window.location.pathname.startsWith("/dashboard/")
         if ((access === "required" || access === "blocked") && inDashboard) {
             notifyExpired(access)
-            throw new Error(access === "blocked" ? "后台访问暂时受限，请重新验证。" : "登录已过期，请重新登录。")
+            throw new Error(
+                access === "blocked"
+                    ? "后台访问暂时受限，请重新验证。"
+                    : "登录已过期，请重新登录。",
+            )
         }
         if (response.status === 401) notifyExpired()
         // HTTP/2 responses may have no statusText. Never display an empty error.
-        throw new Error(response.status === 401 ? "ApiErrorUnauthorized" :
-            response.status === 403 ? "没有访问权限，请检查账号权限。" : response.statusText || "请求失败（HTTP " + response.status + "），请稍后重试。")
+        throw new Error(
+            response.status === 401
+                ? "ApiErrorUnauthorized"
+                : response.status === 403
+                  ? "没有访问权限，请检查账号权限。"
+                  : response.statusText || "请求失败（HTTP " + response.status + "），请稍后重试。",
+        )
     }
     const text = await response.text()
     if (text !== "") {
@@ -96,7 +131,8 @@ export async function fetcher<T>(method: FetcherMethod, path: string, data?: any
             throw new Error("invalid server response")
         }
         if (!responseData.success) {
-            if (response.status === 200 && responseData.error === "ApiErrorUnauthorized") notifyExpired()
+            if (response.status === 200 && responseData.error === "ApiErrorUnauthorized")
+                notifyExpired()
             throw new Error(responseData.error)
         }
         if (isSameOrigin(path) && path !== "/api/v1/logout") void renewSessionIfNeeded()

@@ -1,0 +1,317 @@
+body.orbit {
+  color-scheme: light;
+  --ink: #132850;
+  --quiet: #496084;
+  --tint: #285dd6;
+  --ring: #bad0f6;
+  --panel: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.92),
+    rgba(245, 249, 255, 0.76)
+  );
+  --field: #ffffffbd;
+  --stroke: #ffffffee;
+  --icon: #e3edff;
+  --shine: #4c89fd;
+  --shadow: #31569925;
+  --shade: #779dff2b;
+  --water: radial-gradient(
+    circle at 32% 27%,
+    #fafcff 0%,
+    #e1eeff 36%,
+    #a6cbff 70%,
+    #638cd7
+  );
+  background:
+    radial-gradient(ellipse at 78% 77%, #dddfff9c, transparent 46%),
+    radial-gradient(ellipse at 22% 0%, #d7eeff, transparent 58%),
+    linear-gradient(145deg, #f7f8ff, #e7f1ff 60%, #f6f2ff);
+  color: var(--ink);
+  grid-template-columns: minmax(0, 1fr);
+  isolation: isolate;
+}
+body.orbit.night {
+  color-scheme: dark;
+  --ink: #f3f7ff;
+  --quiet: #afc2df;
+  --tint: #97c8ff;
+  --ring: #364e78;
+  --panel: linear-gradient(138deg, #172d50e8, #111e3dd9);
+  --field: #070f25a6;
+  --stroke: #b7d4ff42;
+  --icon: #60abff24;
+  --shine: #65baff;
+  --shadow: #01091e88;
+  --shade: #3571ff40;
+  --water: radial-gradient(
+    circle at 33% 28%,
+    #214c89,
+    #0e2953 42%,
+    #07172f 74%,
+    #10214e
+  );
+  background:
+    radial-gradient(ellipse at 72% 45%, #123368, transparent 47%),
+    radial-gradient(ellipse at 18% 0, #10274c, transparent 50%),
+    linear-gradient(138deg, #060f21, #0b162b 58%, #171734);
+}
+.orbit-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+/* Decorative photos are cached separately. Only the active theme loads. */
+.orbit-art { z-index: 1; }
+.orbit-stage::before,
+.orbit-stage::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.orbit-stage::before {
+  inset: -4%;
+  background: var(--cloud-photo) center 75% / cover no-repeat;
+  opacity: .52;
+  animation: sky-breeze 54s ease-in-out infinite alternate;
+}
+.orbit-stage::after {
+  inset: 0;
+  background:
+    radial-gradient(ellipse 64% 60% at 9% 108%, #fffaedee 0%,#fff1df72 46%,transparent 85%),
+    radial-gradient(ellipse 51% 65% at 75% 52%,#e1eeffbf,transparent),
+    linear-gradient(157deg,#c9edff1f,#e1f2ff23 45%,#efe9ff75 95%);
+}
+.night .orbit-stage::before {
+  background-image: var(--milky-way);
+  background-position: 44% center;
+  opacity: .98;
+  animation: sky-sidereal 168s ease-in-out infinite alternate;
+}
+.night .orbit-stage::after {
+  background:
+    radial-gradient(ellipse 58% 75% at 76% 47%,#18397495,transparent 89%),
+    linear-gradient(165deg,#07132752,#0f1a3215 55%,#1015335c);
+}
+.orbit .sky-source { display: none }
+.orbit.night .sky-source {
+  display: block;position:fixed;bottom:max(10px,env(safe-area-inset-bottom));right:15px;
+  font-size:10px;line-height:1.3;color:#cddcf4b8;text-decoration:none;
+}
+.orbit .sky-source:hover {color:white;text-decoration:underline}
+@keyframes sky-breeze {
+  from { transform:translate3d(-3%,1%,0) }
+  to { transform:translate3d(3%,-1%,0) }
+}
+@keyframes sky-sidereal {
+  from { transform:translate3d(-2.5%,1.5%,0) }
+  to { transform:translate3d(2.5%,-1.5%,0) }
+}
+@media(max-width:800px){
+  .orbit-stage::before{background-position:65% 65%}
+  .night .orbit-stage::before{background-position:26% 52%}
+}
+@media(max-height:610px) {
+  .orbit.night .sky-source{position:absolute;top:100%;bottom:auto;right:12px}
+  body.orbit.night{position:relative}
+}
+@media(prefers-reduced-motion:reduce) {
+  .orbit-stage::before,.night .orbit-stage::before { animation:none }
+}
+
+.orbit-art {
+  position: absolute;
+  left: 73%;
+  top: 50%;
+  width: min(55vw, 103vh, 1120px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  transition: transform 0.4s cubic-bezier(0.2, 0.68, 0.22, 1);
+}
+.orbit-art::before {
+  content: "";
+  position: absolute;
+  inset: 11%;
+  border-radius: 50%;
+  background: var(--water);
+  box-shadow:
+    0 0 0 1px #ffffffbc,
+    0 0 26px var(--shine),
+    0 0 110px var(--shade),
+    inset 0 0 36px #fff9,
+    inset -15px -22px 68px #526cde30;
+}
+.night .orbit-art::before {
+  box-shadow:
+    0 0 0 1px #73cbff,
+    0 0 24px #448aff94,
+    0 0 104px #3062ff46,
+    inset 0 0 17px #56baffb0,
+    inset -14px -20px 68px #4e57ef60;
+}
+#orbit-earth {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.orbit-art.dragging {
+  transform: translate(-55%, -50%) scale(1.16);
+}
+.dragging #orbit-earth {
+  cursor: grabbing;
+}
+.orbit .card {
+  position: relative;
+  right: 18%;
+  z-index: 1;
+  border-color: var(--stroke);
+  background: var(--panel);
+  box-shadow:
+    0 26px 75px -15px var(--shadow),
+    inset 0 1px #fff2;
+  backdrop-filter: blur(16px);
+}
+.orbit .brand-mark {
+  border-color: var(--ring);
+  color: var(--tint);
+  background: var(--icon);
+}
+.orbit .description,
+.orbit .context,
+.orbit .input-icon,
+.orbit input::placeholder {
+  color: var(--quiet);
+}
+.orbit input[type="password"] {
+  background: var(--field);
+  color: var(--ink);
+  border-color: var(--ring);
+}
+.orbit input[type="password"]:focus-visible {
+  border-color: var(--shine);
+  box-shadow: 0 0 0 3px var(--shade);
+}
+.orbit input[type="password"][aria-invalid="true"] {
+  border-color: #ee7187;
+}
+.orbit .primary {
+  color: white;
+  background: linear-gradient(110deg, #245fd9, #5053db);
+  box-shadow: 0 6px 18px #224edd26;
+  border-color: #93cfff38;
+}
+.orbit .primary:hover {
+  filter: brightness(1.09);
+}
+.orbit .primary:focus-visible {
+  outline-color: var(--shine);
+}
+.orbit .alert,
+.orbit .error {
+  color: #8e2b36;
+  background: #ffedf2;
+  border-color: #ffc4d1;
+}
+.night.orbit .alert,
+.night.orbit .error {
+  color: #ffc7d0;
+  background: #401e34;
+  border-color: #8c3854;
+}
+@media (max-width: 1050px) and (min-width: 801px) {
+  .orbit .card {
+    right: 22%;
+    max-width: 45vw;
+    padding: 26px;
+  }
+  .orbit-art {
+    left: 76%;
+    width: 54vw;
+  }
+}
+@media (max-width: 800px) {
+  .orbit .card {
+    right: auto;
+  }
+  .orbit-art {
+    left: 50%;
+    top: calc(50% - 204px);
+    width: min(83vw, 44vh, 400px);
+  }
+  .orbit .card {
+    margin-top: clamp(104px, 29vh, 258px);
+  }
+  .orbit-art.dragging {
+    transform: translate(-50%, -50%) scale(1.12);
+  }
+}
+@media (max-width: 800px) and (max-height: 720px) {
+  .orbit-art {
+    top: 112px;
+    width: 250px;
+  }
+  .orbit .card {
+    margin-top: 144px;
+  }
+}
+@media (max-height: 550px) {
+  .orbit .card {
+    margin-top: 0;
+  }
+  .orbit-art {
+    top: 42%;
+    left: 86%;
+    opacity: 0.48;
+  }
+  #orbit-earth {
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-art,
+  .orbit input {
+    transition: none;
+  }
+}
+
+/* Reference globe: thin green limb and subdued neutral map. */
+body.orbit {
+  --water:radial-gradient(circle at 37% 30%,#ffffff,#e5eff7 49%,#d0dfec 76%,#b8cddb);
+}
+.orbit .orbit-art::before {
+  box-shadow:0 0 0 1.5px #77a641ab,0 0 21px #a1d35347,0 16px 62px #24374f28,inset 0 0 16px #a3dc5b66,inset -18px -16px 62px #506a8425;
+}
+body.orbit.night {
+  --water:radial-gradient(circle at 38% 30%,#283140,#151c28 47%,#0b1018 75%,#090e14);
+  --panel:linear-gradient(145deg,#101010fc,#060606f7);
+  --stroke:#ffffff2e;
+  --ink:#fafafa;
+  --quiet:#bcbcbc;
+  --field:#161616;
+  --icon:#1c1c1c;
+  --tint:#eeeeee;
+  --ring:#393939;
+  --shine:#bcbcbc;
+  --shade:#ffffff13;
+  --shadow:#000000b8;
+}
+.orbit.night .orbit-art::before {
+  box-shadow:0 0 0 1.8px #81ce32c9,0 0 19px #8bdb3c54,0 0 58px #8bd83623,inset 0 0 18px #97e44468,inset -11px -9px 57px #02040840;
+}
+.orbit.night .card {
+  background:var(--panel);box-shadow:0 24px 70px -20px #000b,inset 0 1px #ffffff08;
+  backdrop-filter:grayscale(1) blur(15px);
+}
+.orbit.night .primary {
+  color:#0b0b0b;background:#f6f6f6;border-color:transparent;box-shadow:none;
+}
+.orbit.night .primary:hover {background:#fff;filter:none}
+.orbit.night .primary:active {background:#dedede}
+.orbit.night input::placeholder {color:#999}

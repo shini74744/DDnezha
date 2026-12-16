@@ -46,8 +46,12 @@ func getProfile(c *gin.Context) (*model.Profile, error) {
 	for _, v := range ob {
 		obMap[v.Provider] = v.OpenID
 	}
+	profileUser := *auth.(*model.User)
+	if dangerRestricted(&profileUser, "credentials") {
+		profileUser.AgentSecret = ""
+	}
 	return &model.Profile{
-		User:       *auth.(*model.User),
+		User:       profileUser,
 		LoginIP:    c.GetString(model.CtxKeyRealIPStr),
 		Oauth2Bind: obMap,
 	}, nil
@@ -126,12 +130,70 @@ func updateProfile(c *gin.Context) (any, error) {
 // @Produce json
 // @Success 200 {object} model.CommonResponse[[]model.User]
 // @Router /user [get]
-func listUser(c *gin.Context) ([]model.User, error) {
+func listUser(c *gin.Context) ([]userListEntry, error) {
 	var users []model.User
 	if err := singleton.DB.Omit("password").Find(&users).Error; err != nil {
 		return nil, err
 	}
-	return users, nil
+	if dangerRestricted(c.MustGet(model.CtxKeyAuthorizedUser).(*model.User), "credentials") {
+		for i := range users {
+			users[i].AgentSecret = ""
+		}
+	}
+	return loginDetails(users, APITokenFromContext(c) == nil)
+}
+
+type userListEntry struct {
+	model.User
+	LoginIP string     `json:"last_login_ip,omitempty"`
+	LoginAt *time.Time `json:"last_login_at,omitempty"`
+}
+
+func loginDetails(users []model.User, include bool) ([]userListEntry, error) {
+	rows := make([]userListEntry, len(users))
+	var missing []uint64
+	for i, u := range users {
+		rows[i].User = u
+		if !include {
+			continue
+		}
+		if u.LastLoginAt == nil {
+			missing = append(missing, u.ID)
+			continue
+		}
+		rows[i].LoginAt = u.LastLoginAt
+		rows[i].LoginIP = u.LastLoginIP
+	}
+	if len(missing) == 0 {
+		return rows, nil
+	}
+	// Older accounts can have a recorded sign-in in the retained sessions or
+	// the admin audit log. Look up the most recent pair in a single query.
+	var legacy []struct {
+		UserID    uint64
+		IP        string
+		CreatedAt time.Time
+	}
+	err := singleton.DB.Raw(`SELECT user_id,ip,created_at FROM (
+ SELECT user_id,ip,created_at,ROW_NUMBER() OVER(PARTITION BY user_id ORDER BY created_at DESC) AS n FROM (
+ SELECT user_id,ip,created_at FROM jwt_sessions WHERE user_id IN ?
+ UNION ALL SELECT user_id,ip,created_at FROM admin_action_logs WHERE user_id IN ? AND action=? AND result=?
+ )) WHERE n=1`, missing, missing, "登录后台", "success").Scan(&legacy).Error
+	if err != nil {
+		return nil, err
+	}
+	idx := make(map[uint64]int, len(rows))
+	for i, row := range rows {
+		idx[row.ID] = i
+	}
+	for _, l := range legacy {
+		i := idx[l.UserID]
+		if addr := accessAddress(l.IP); addr.IsValid() {
+			rows[i].LoginIP = addr.String()
+		}
+		rows[i].LoginAt = &l.CreatedAt
+	}
+	return rows, nil
 }
 
 // Create user

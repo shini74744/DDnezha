@@ -17,6 +17,9 @@
         "dark": "Dark",
         "system": "Follow System"
     },
+    "LastLoginIP": "Last login IP",
+    "LastLogin": "Last login",
+    "Role": "Role",
     "Username": "Username",
     "Password": "Password",
     "InvalidUsernameOrPassword": "Invalid Username Or Password",

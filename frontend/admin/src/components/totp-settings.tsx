@@ -1,12 +1,15 @@
 import { FetcherMethod, fetcher } from "@/api/api"
+import { ProfileGlassCard as Card } from "@/components/profile-glass"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { ChevronDown, ShieldCheck } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+
+import { DangerSettings, useDangerPolicy } from "./danger-settings"
 
 type Status = {
     enabled: boolean
@@ -35,6 +38,9 @@ export function TOTPSettings({ passwordDisabled = false }: { passwordDisabled?: 
     const [githubEnabled, setGithubEnabled] = useState(false)
     const [passwordEnabled, setPasswordEnabled] = useState(false)
     const [expanded, setExpanded] = useState(false)
+    const danger = useDangerPolicy()
+    const waiting = expanded && !setup && ((!status && !failed) || danger.loading)
+    const panelOpen = expanded && !waiting
     const policyChanged =
         !!status &&
         (githubEnabled !== status.github_enabled || passwordEnabled !== status.password_enabled)
@@ -174,15 +180,30 @@ export function TOTPSettings({ passwordDisabled = false }: { passwordDisabled?: 
                     className="h-9 gap-1 px-2 text-xs"
                     onClick={toggleSettings}
                     disabled={busy || !!setup || codes.length > 0}
-                    aria-label={expanded ? (policyChanged ? "取消修改" : "收起设置") : "展开设置"}
-                    aria-expanded={expanded}
+                    aria-label={
+                        waiting
+                            ? "取消展开"
+                            : expanded
+                              ? policyChanged
+                                  ? "取消修改"
+                                  : "收起设置"
+                              : "展开设置"
+                    }
+                    aria-expanded={panelOpen}
+                    aria-busy={waiting}
                     aria-controls="totp-settings-panel"
                 >
                     <span className="hidden @min-[24rem]:inline">
-                        {expanded ? (policyChanged ? "取消修改" : "收起设置") : "展开设置"}
+                        {waiting
+                            ? "正在读取…"
+                            : expanded
+                              ? policyChanged
+                                  ? "取消修改"
+                                  : "收起设置"
+                              : "展开设置"}
                     </span>
                     <ChevronDown
-                        className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+                        className={`size-4 transition-transform ${panelOpen ? "rotate-180" : ""}`}
                     />
                 </Button>
             </CardHeader>
@@ -287,7 +308,13 @@ export function TOTPSettings({ passwordDisabled = false }: { passwordDisabled?: 
                         </div>
                     </section>
                 ) : (
-                    <div id="totp-settings-panel" hidden={!expanded} className="border-t pt-3">
+                    <div id="totp-settings-panel" hidden={!panelOpen}>
+                        {panelOpen && !setup && (
+                            <DangerSettings bound={status.enabled} settings={danger} />
+                        )}
+                        <div className="border-t pt-3 mb-3 text-sm font-semibold">
+                            身份验证器管理
+                        </div>
                         <form
                             className="grid max-w-2xl grid-cols-1 gap-3 @min-[30rem]:grid-cols-2"
                             onSubmit={(event) => {

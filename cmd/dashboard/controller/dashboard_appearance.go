@@ -84,7 +84,7 @@ func validateDashboardAppearance(raw []byte) (string, error) {
 			if !ok {
 				continue
 			}
-			if key == "image" || key == "avatar" || key == "cssUrl" || key == "logo" {
+			if key == "image" || key == "avatar" || key == "profileAvatar" || key == "cssUrl" || key == "logo" {
 				if s != "" {
 					u, err := url.Parse(s)
 					if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {

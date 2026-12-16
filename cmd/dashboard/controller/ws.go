@@ -146,10 +146,7 @@ func serverStream(c *gin.Context) (any, error) {
 	deregisterPAT := registerPATConnection(c, func() { _ = conn.Close() })
 	defer deregisterPAT()
 
-	userIp := c.GetString(model.CtxKeyRealIPStr)
-	if userIp == "" {
-		userIp = c.RemoteIP()
-	}
+	userIp := onlineVisitorIP(c)
 
 	u, isMember := c.Get(model.CtxKeyAuthorizedUser)
 	var (
@@ -179,6 +176,10 @@ func serverStream(c *gin.Context) (any, error) {
 		case <-readerDone:
 			return nil, newWsError("")
 		default:
+		}
+		if !watchWebIP(c) {
+			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "access changed"), time.Now().Add(time.Second))
+			break
 		}
 		if sessionKey != "" {
 			active, checkErr := streamSessionStatus(sessionKey)

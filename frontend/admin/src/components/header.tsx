@@ -1,4 +1,3 @@
-import { useDashboardFeature } from "@appearance/admin/components/dashboard-appearance"
 import { ModeToggle } from "@/components/mode-toggle"
 import {
     Drawer,
@@ -20,7 +19,9 @@ import { useAuth } from "@/hooks/useAuth"
 import { useMainStore } from "@/hooks/useMainStore"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
 import { cn } from "@/lib/utils"
+import { useDashboardFeature } from "@appearance/admin/components/dashboard-appearance"
 import i18next from "i18next"
+import { ScrollText } from "lucide-react"
 import { LayoutGrid, LogOut, Settings, User2 } from "lucide-react"
 import { DateTime } from "luxon"
 import { useEffect, useRef, useState } from "react"
@@ -28,7 +29,8 @@ import { useTranslation } from "react-i18next"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 
 import "./header.css"
-import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar"
+import { AccountAvatarContent } from "@/components/account-avatar"
+import { Avatar } from "./ui/avatar"
 import { Button } from "./ui/button"
 import {
     DropdownMenu,
@@ -153,19 +155,10 @@ export default function Header() {
                                                 aria-label="账户菜单"
                                                 className="ml-1 h-8 w-8 cursor-pointer border-foreground border-[1px]"
                                             >
-                                                <AvatarImage
-                                                    src={
-                                                        brand.enabled && brand.avatar
-                                                            ? brand.avatar
-                                                            : "https://api.dicebear.com/7.x/notionists/svg?seed=" +
-                                                              profile.username
-                                                    }
-                                                    alt={profile.username}
-                                                />
-                                                <AvatarFallback>{profile.username}</AvatarFallback>
+                                                <AccountAvatarContent username={profile.username} />
                                             </Avatar>
                                         </DropdownMenuTrigger>
-                                        <DropdownMenuContent className="w-32">
+                                        <DropdownMenuContent className="w-44">
                                             <DropdownMenuLabel className="break-all">
                                                 {profile.username}
                                             </DropdownMenuLabel>
@@ -208,6 +201,20 @@ export default function Header() {
                                                         <div className="flex items-center gap-2 w-full">
                                                             <LayoutGrid />
                                                             卡片设置
+                                                        </div>
+                                                    </DropdownMenuItem>
+                                                )}
+                                                {isAdmin && (
+                                                    <DropdownMenuItem
+                                                        className="cursor-pointer"
+                                                        onClick={() => {
+                                                            setDropdownOpen(false)
+                                                            navigate("/dashboard/operation-logs")
+                                                        }}
+                                                    >
+                                                        <div className="flex items-center gap-2 w-full">
+                                                            <ScrollText />
+                                                            管理员操作日志
                                                         </div>
                                                     </DropdownMenuItem>
                                                 )}
@@ -390,16 +397,7 @@ export default function Header() {
                                     aria-label="账户菜单"
                                     className="ml-1 h-8 w-8 cursor-pointer border-foreground border-[1px]"
                                 >
-                                    <AvatarImage
-                                        src={
-                                            brand.enabled && brand.avatar
-                                                ? brand.avatar
-                                                : "https://api.dicebear.com/7.x/notionists/svg?seed=" +
-                                                  profile.username
-                                        }
-                                        alt={profile.username}
-                                    />
-                                    <AvatarFallback>{profile.username}</AvatarFallback>
+                                    <AccountAvatarContent username={profile.username} />
                                 </Avatar>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent className="w-56">
@@ -443,6 +441,20 @@ export default function Header() {
                                             <div className="flex items-center gap-2 w-full">
                                                 <LayoutGrid />
                                                 卡片设置
+                                            </div>
+                                        </DropdownMenuItem>
+                                    )}
+                                    {isAdmin && (
+                                        <DropdownMenuItem
+                                            className="cursor-pointer"
+                                            onClick={() => {
+                                                setDropdownOpen(false)
+                                                navigate("/dashboard/operation-logs")
+                                            }}
+                                        >
+                                            <div className="flex items-center gap-2 w-full">
+                                                <ScrollText />
+                                                管理员操作日志
                                             </div>
                                         </DropdownMenuItem>
                                     )}

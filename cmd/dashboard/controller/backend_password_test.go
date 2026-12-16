@@ -241,7 +241,7 @@ func TestAccessPasswordSettingsRoundTrip(t *testing.T) {
 	c.Request.Header.Set("Content-Type", "application/json")
 	result, err := updateAccessPasswordSettings(c)
 	require.NoError(t, err)
-	require.Equal(t, accessPasswordSettings{FrontendRequired: true, BackendRequired: true, Failures: 2, BanMinutes: 7, FrontendSchedule: (model.AccessPasswordSchedule{}).WithDefaults(), BackendSchedule: (model.AccessPasswordSchedule{}).WithDefaults()}, result)
+	require.Equal(t, accessPasswordSettings{ClientIP: "192.0.2.1", FrontendWhitelist: model.AccessWhitelist{Entries: []string{}}, BackendWhitelist: model.AccessWhitelist{Entries: []string{}}, FrontendRequired: true, BackendRequired: true, Failures: 2, BanMinutes: 7, FrontendSchedule: (model.AccessPasswordSchedule{}).WithDefaults(), BackendSchedule: (model.AccessPasswordSchedule{}).WithDefaults()}, result)
 	require.Len(t, w.Result().Cookies(), 1)
 	require.NoError(t, bcrypt.CompareHashAndPassword([]byte(config.BackendPasswordHash), []byte("back-fixture")))
 	oldFront, oldBack := config.FrontendPasswordHash, config.BackendPasswordHash
@@ -286,8 +286,8 @@ func TestBackendPasswordGateScopeAndPrivilege(t *testing.T) {
 		{"browser management", "/api/v1/server", "GET", false, false, 403},
 		{"forged bearer", "/api/v1/server", "GET", false, true, 403},
 		{"authenticated PAT", "/api/v1/server", "GET", true, false, 204},
-		{"public identity", "/api/v1/profile", "GET", false, false, 204},
-		{"public refresh", "/api/v1/refresh-token", "POST", false, false, 204},
+		{"locked identity", "/api/v1/profile", "GET", false, false, 403},
+		{"locked refresh", "/api/v1/refresh-token", "POST", false, false, 403},
 		{"profile modification", "/api/v1/profile", "POST", false, false, 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,7 +339,7 @@ func TestAccessBrowserFixture(t *testing.T) {
 	router.POST("/api/v1/frontend-auth", frontendPasswordLogin)
 	registerAccessSky(router)
 	router.GET("/", func(c *gin.Context) {
-		if validFrontendPasswordCookie(c) {
+		if frontUnlocked(c) {
 			c.Data(200, "text/html; charset=utf-8", []byte("<h1>监控前台</h1>"))
 			return
 		}

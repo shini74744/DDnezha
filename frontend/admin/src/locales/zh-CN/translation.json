@@ -17,6 +17,9 @@
         "dark": "暗色",
         "system": "跟随系统"
     },
+    "LastLoginIP": "最近登录 IP",
+    "LastLogin": "最近登录时间",
+    "Role": "角色",
     "Username": "用户名",
     "Password": "密码",
     "InvalidUsernameOrPassword": "用户名或密码错误",

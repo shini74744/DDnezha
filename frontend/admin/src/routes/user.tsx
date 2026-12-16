@@ -67,17 +67,22 @@ export default function UserPage() {
             accessorFn: (row) => row.username,
         },
         {
-            header: t("Role"),
+            header: t("LastLoginIP", "最近登录 IP"),
+            accessorKey: "last_login_ip",
+            cell: ({row}) => <span className="inline-block max-w-56 break-all font-mono text-xs leading-5">{row.original.last_login_ip || "—"}</span>,
+        },
+        {
+            header: t("Role", "角色"),
             accessorKey: "role",
             accessorFn: (row) => {
                 return row.role === 1 ? t("User") : t("Admin")
             },
         },
         {
-            header: t("LastLogin"),
-            accessorKey: "updated_at",
+            header: t("LastLogin", "最近登录时间"),
+            accessorKey: "last_login_at",
             accessorFn: (row) =>
-                row.updated_at ? new Date(row.updated_at).toLocaleString() : t("Never"),
+                row.last_login_at ? new Date(row.last_login_at).toLocaleString() : "—",
         },
         {
             id: "actions",

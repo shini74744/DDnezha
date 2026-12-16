@@ -4,7 +4,7 @@ export type DashboardFeature={enabled:boolean;[key:string]:any};
 export type DashboardAppearance={version:1;enabled:boolean;features:Record<string,DashboardFeature>};
 export const dashboardDefinitions=manifest;
 export const dashboardDefaults=():DashboardAppearance=>({version:1,enabled:false,features:Object.fromEntries(manifest.map(d=>[d.key,structuredClone(d.defaults)]))});
-const urlKeys=new Set(["cssUrl","image","logo","avatar"]);
+const urlKeys=new Set(["cssUrl","image","logo","avatar","profileAvatar"]);
 const cssKeys=new Set(["size","color","shadow","position","repeat","attachment","blur","logoHeight","backToTopBottom","backToTopRight"]);
 export function validateDashboard(value:DashboardAppearance):string{
  try{

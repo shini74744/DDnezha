@@ -10,7 +10,7 @@ export interface SessionList { native: SessionRow[]; tmux: SessionRow[]; install
 export interface InstallState { state: "idle" | "running" | "done" | "failed"; message: string; log?: string }
 export const sessionRequest = <T,>(action: string, data: object) =>
     fetcher<T>(FetcherMethod.POST, "/api/v1/terminal-sessions/" + action, data)
-export const createSessionTerminal = (serverId: number) =>
-    fetcher<SessionTerminal>(FetcherMethod.POST, "/api/v1/terminal", { server_id: serverId, protocol: "session-v1" })
+export const createSessionTerminal = (serverId: number, signal?: AbortSignal) =>
+    fetcher<SessionTerminal>(FetcherMethod.POST, "/api/v1/terminal", { server_id: serverId, protocol: "session-v1" }, signal)
 export const keepSession = (streamId: string, enabled: boolean) =>
     sessionRequest<SessionTerminal>("keep", { stream_id: streamId, enabled })

@@ -25,7 +25,7 @@ func TestLogoAssetServe(t *testing.T) {
 	require.Equal(t, 200, w.Code)
 	require.Equal(t, svg, w.Body.Bytes())
 	require.Equal(t, "image/svg+xml", w.Header().Get("Content-Type"))
-	require.Contains(t, w.Header().Get("Cache-Control"), "immutable")
+	require.Contains(t, w.Header().Get("Cache-Control"), "no-store")
 	require.Contains(t, w.Header().Get("Content-Security-Policy"), "sandbox")
 	require.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
 	q := httptest.NewRequest("GET", src, nil)

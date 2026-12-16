@@ -26,6 +26,8 @@ func TestDashboardAppearanceValidation(t *testing.T) {
 		`"appearance":{"enabled":true,"lightCardOpacity":2}`,
 		`"effects":{"enabled":true,"shatterCount":2.5}`,
 		`"brand":{"enabled":true,"avatar":"https://user:pass@example.com"}`,
+		`"brand":{"enabled":true,"profileAvatar":"https://user:pass@example.com"}`,
+		`"brand":{"enabled":true,"profileAvatar":"javascript:1"}`,
 		`"utilities":{"enabled":true,"timezone":"Invalid/Zone"}`,
 		`"background":{"enabled":true,"attachment":"oops"}`,
 		`"unknown":{"enabled":true}`,

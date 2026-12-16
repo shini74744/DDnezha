@@ -17,6 +17,9 @@
         "dark": "暗色",
         "system": "跟隨系統"
     },
+    "LastLoginIP": "最近登入 IP",
+    "LastLogin": "最近登入時間",
+    "Role": "角色",
     "Username": "用戶名",
     "Password": "密碼",
     "LoginFirst": "請先登錄",

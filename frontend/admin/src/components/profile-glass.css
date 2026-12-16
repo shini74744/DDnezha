@@ -1,0 +1,39 @@
+/* Each card clips a copy of the same viewport texture. Scrolling only moves
+   the clip, without a scroll listener, a new blur pass or a layout read. */
+.profile-wallpaper {
+    display: none;
+}
+@media (min-width: 769px) {
+    html[data-nz-dashboard] .dashboard-content .bg-card[data-profile-glass] {
+        position: relative;
+        isolation: isolate;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+    [data-profile-glass] > .profile-wallpaper {
+        display: block;
+        position: absolute;
+        inset: 0;
+        clip-path: inset(0 round calc(var(--radius) - 1px));
+        pointer-events: none;
+        z-index: -1;
+    }
+    .profile-wallpaper canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+    }
+    .profile-wallpaper::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-color: hsl(var(--card));
+    }
+    /* The light theme also has a white veil between the page and the cards. */
+    html:not(.dark) .profile-wallpaper::after {
+        background-image: linear-gradient(hsl(var(--card)), hsl(var(--card)));
+        background-color: hsl(var(--background));
+    }
+}

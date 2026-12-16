@@ -1,11 +1,13 @@
 import { Oauth2RequestType, getOauth2RedirectURL, unbindOauth2 } from "@/api/oauth2"
 import { getProfile } from "@/api/user"
-import { ProfileCard } from "@/components/profile"
 import { AccessPasswordSettings } from "@/components/access-password-settings"
+import { AccountAvatarContent } from "@/components/account-avatar"
+import { ProfileCard } from "@/components/profile"
+import { ProfileGlassCard as Card, ProfileGlass } from "@/components/profile-glass"
 import { TOTPSettings } from "@/components/totp-settings"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { OAuthProviderIcon } from "@/components/ui/icon"
 import { useMainStore } from "@/hooks/useMainStore"
 import { useMediaQuery } from "@/hooks/useMediaQuery"
@@ -52,107 +54,117 @@ export default function ProfilePage() {
 
     return (
         profile && (
-            <div className={`flex p-4 sm:p-8 gap-4 ${isDesktop ? "ml-6" : "flex-col"}`}>
-                <div
-                    className={`flex ${isDesktop ? "flex-col mr-6 w-[300px] shrink-0" : "gap-3 w-full items-center min-w-0"}`}
-                >
-                    <Avatar
-                        className={`${isDesktop ? "h-[300px] w-[300px]" : "h-20 w-20 sm:h-[150px] sm:w-[150px] shrink-0"} border-foreground border-[1px]`}
+            <ProfileGlass>
+                <div className={`flex p-4 sm:p-8 gap-4 ${isDesktop ? "ml-6" : "flex-col"}`}>
+                    <div
+                        className={`flex ${isDesktop ? "flex-col mr-6 w-[300px] shrink-0" : "gap-3 w-full items-center min-w-0"}`}
                     >
-                        <AvatarImage
-                            src={
-                                "https://api.dicebear.com/7.x/notionists/svg?seed=" +
-                                profile.username
-                            }
-                            alt={profile.username}
-                        />
-                        <AvatarFallback>{profile.username}</AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0">
-                        <p className="break-all text-xl sm:text-3xl font-semibold">{profile.username}</p>
-                        <p className="break-all text-gray-400">IP: {profile.login_ip || "Unknown"}</p>
+                        <Avatar
+                            className={`${isDesktop ? "h-[300px] w-[300px]" : "h-20 w-20 sm:h-[150px] sm:w-[150px] shrink-0"} border-foreground border-[1px]`}
+                        >
+                            <AccountAvatarContent large username={profile.username} />
+                        </Avatar>
+                        <div className="min-w-0">
+                            <p className="break-all text-xl sm:text-3xl font-semibold">
+                                {profile.username}
+                            </p>
+                            <p className="break-all text-gray-400">
+                                IP: {profile.login_ip || "Unknown"}
+                            </p>
+                        </div>
+                        {isDesktop && (
+                            <ProfileCard className="flex mt-4 justify-center items-center max-w-[300px] rounded-lg" />
+                        )}
+                        {isDesktop && profile.role === 0 && (
+                            <div className="mt-4">
+                                <AccessPasswordSettings />
+                            </div>
+                        )}
                     </div>
-                    {isDesktop && (
-                        <ProfileCard className="flex mt-4 justify-center items-center max-w-[300px] rounded-lg" />
+                    {!isDesktop && (
+                        <ProfileCard className="flex justify-center items-center max-w-full rounded-lg" />
                     )}
-                    {isDesktop && profile.role === 0 && <div className="mt-4"><AccessPasswordSettings /></div>}
-                </div>
-                {!isDesktop && (
-                    <ProfileCard className="flex justify-center items-center max-w-full rounded-lg" />
-                )}
-                {!isDesktop && profile.role === 0 && <AccessPasswordSettings />}
-                <div className="w-full min-w-0">
-                    <div className="flex flex-col gap-4">
-                        <Card className="w-full">
-                            <CardHeader>
-                                <CardTitle className="flex gap-2 text-xl items-center">
-                                    <Server /> Servers
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="text-lg font-semibold">
-                                {servers?.length || 0}
-                            </CardContent>
-                        </Card>
-                        <Card className="w-full">
-                            <CardHeader>
-                                <CardTitle className="flex gap-2 text-xl items-center">
-                                    <Boxes /> Server Groups
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="text-lg font-semibold">
-                                {serverGroups?.length || 0}
-                            </CardContent>
-                        </Card>
+                    {!isDesktop && profile.role === 0 && <AccessPasswordSettings />}
+                    <div className="w-full min-w-0">
+                        <div className="flex flex-col gap-4">
+                            <Card className="w-full">
+                                <CardHeader>
+                                    <CardTitle className="flex gap-2 text-xl items-center">
+                                        <Server /> Servers
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="text-lg font-semibold">
+                                    {servers?.length || 0}
+                                </CardContent>
+                            </Card>
+                            <Card className="w-full">
+                                <CardHeader>
+                                    <CardTitle className="flex gap-2 text-xl items-center">
+                                        <Boxes /> Server Groups
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="text-lg font-semibold">
+                                    {serverGroups?.length || 0}
+                                </CardContent>
+                            </Card>
 
-                        <Card className="w-full">
-                            <CardHeader>
-                                <CardTitle className="flex gap-2 text-xl items-center">
-                                    <Boxes /> Oauth2 bindings
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="text-lg font-semibold">
-                                {settingData?.config?.oauth2_providers?.map((provider) => (
-                                    <div
-                                        key={provider}
-                                        className="flex justify-between items-center flex-wrap gap-2"
-                                    >
-                                        <section className="flex gap-2 items-center">
-                                            <OAuthProviderIcon
-                                                provider={provider}
-                                                className="size-4 text-muted-foreground"
-                                            />
-                                            <p>{provider}: </p>
-                                            {profile.oauth2_bind?.[provider.toLowerCase()] && (
-                                                <p className=" bg-muted px-1.5 py-0.5 text-sm rounded-full">
-                                                    {profile.oauth2_bind?.[provider.toLowerCase()]}
-                                                </p>
+                            <Card className="w-full">
+                                <CardHeader>
+                                    <CardTitle className="flex gap-2 text-xl items-center">
+                                        <Boxes /> Oauth2 bindings
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="text-lg font-semibold">
+                                    {settingData?.config?.oauth2_providers?.map((provider) => (
+                                        <div
+                                            key={provider}
+                                            className="flex justify-between items-center flex-wrap gap-2"
+                                        >
+                                            <section className="flex gap-2 items-center">
+                                                <OAuthProviderIcon
+                                                    provider={provider}
+                                                    className="size-4 text-muted-foreground"
+                                                />
+                                                <p>{provider}: </p>
+                                                {profile.oauth2_bind?.[provider.toLowerCase()] && (
+                                                    <p className=" bg-muted px-1.5 py-0.5 text-sm rounded-full">
+                                                        {
+                                                            profile.oauth2_bind?.[
+                                                                provider.toLowerCase()
+                                                            ]
+                                                        }
+                                                    </p>
+                                                )}
+                                            </section>
+                                            {profile.oauth2_bind?.[provider.toLowerCase()] ? (
+                                                <Button
+                                                    className="w-fit bg-red-600 hover:bg-red-500 dark:text-white rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] my-1"
+                                                    size="sm"
+                                                    onClick={() => unbindO2(provider)}
+                                                >
+                                                    Unbind
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    className="my-1"
+                                                    size="sm"
+                                                    onClick={() => bindO2(provider)}
+                                                >
+                                                    Bind
+                                                </Button>
                                             )}
-                                        </section>
-                                        {profile.oauth2_bind?.[provider.toLowerCase()] ? (
-                                            <Button
-                                                className="w-fit bg-red-600 hover:bg-red-500 dark:text-white rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] my-1"
-                                                size="sm"
-                                                onClick={() => unbindO2(provider)}
-                                            >
-                                                Unbind
-                                            </Button>
-                                        ) : (
-                                            <Button
-                                                className="my-1"
-                                                size="sm"
-                                                onClick={() => bindO2(provider)}
-                                            >
-                                                Bind
-                                            </Button>
-                                        )}
-                                    </div>
-                                ))}
-                            </CardContent>
-                        </Card>
-                        <TOTPSettings passwordDisabled={profile.reject_password} />
+                                        </div>
+                                    ))}
+                                </CardContent>
+                            </Card>
+                            <TOTPSettings
+                                key={profile.id}
+                                passwordDisabled={profile.reject_password}
+                            />
+                        </div>
                     </div>
                 </div>
-            </div>
+            </ProfileGlass>
         )
     )
 }

@@ -404,6 +404,7 @@ export default function DashboardAppearancePage() {
                                                     ) : (
                                                         <Input
                                                             aria-label={label}
+                                                            placeholder={key === "profileAvatar" ? "留空时使用右上角头像" : undefined}
                                                             type={
                                                                 typeof sample === "number"
                                                                     ? "number"

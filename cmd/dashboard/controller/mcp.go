@@ -362,7 +362,22 @@ func handleToolsCall(c *gin.Context, req *jsonRPCRequest, tok *model.APIToken) {
 		finish(model.MCPOutcomeScopeDenied, model.MCPOutcomeScopeDenied, err.Error(), nil)
 		return
 	}
+	if tool.RequiredScope == model.ScopeServerExec {
+		actor := c.MustGet(model.CtxKeyAuthorizedUser).(*model.User)
+		if dangerRestricted(actor, "commands") || dangerRestricted(actor, "ssh") {
+			writeAudit(c, actor, "MCP 执行命令", "denied", "")
+			finish(model.MCPOutcomeScopeDenied, model.MCPOutcomeScopeDenied, "interactive verification required", nil)
+			return
+		}
+	}
 	result, err := tool.Handler(c, p.Arguments)
+	if tool.RequiredScope == model.ScopeServerExec {
+		outcome := "success"
+		if err != nil {
+			outcome = "failed"
+		}
+		writeAudit(c, c.MustGet(model.CtxKeyAuthorizedUser).(*model.User), "MCP 执行命令", outcome, "")
+	}
 	if err != nil {
 		code, msg := classifyToolError(err)
 		var structuredErr interface{ StructuredResult() any }

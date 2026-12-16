@@ -1,3 +1,4 @@
+import {fetcher, FetcherMethod} from "@/api/api"
 import { useAdminConfirm } from "@/components/ui/admin-confirm"
 import { useEffect, useRef, useState } from "react"
 import useSWR from "swr"
@@ -15,6 +16,12 @@ import {
  saveBackupPlan, saveBackupTarget, setupBackupTarget, startBackup,
 } from "@/api/backup"
 
+async function downloadVerified(url: string) {
+ try {
+  await fetcher(FetcherMethod.POST,url.replace(/download$/, "authorize"))
+  window.location.assign(url)
+ } catch (e) {toast.error(e instanceof Error ? e.message : "无法下载备份")}
+}
 const box = "min-w-0 rounded-xl border bg-card/70 p-4 sm:p-5"
 const selectClass = "flex h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm"
 const ageInstallCommands = [
@@ -67,7 +74,7 @@ function RunCard({run,action,busy,zone}:{zone?:string;run:BackupRun;action:(kind
    <div className="flex min-w-0 flex-wrap items-center gap-2">
     {available.length>0&&<div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:flex-nowrap">
      {available.length>1&&<select aria-label={`第 ${run.id} 轮下载机器`} className={selectClass+" w-auto max-w-full sm:max-w-56"} value={download?.id} onChange={e=>setSelected(Number(e.target.value))}>{available.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select>}
-     {download&&<Button asChild variant="outline" size="sm"><a href={`/api/v1/backup/deliveries/${download.id}/download`} target="_blank" rel="noopener noreferrer" aria-label={`下载 ${download.name} 第 ${run.id} 轮备份`}><Download className="mr-1 size-4 shrink-0"/>{download.parent_id?"下载恢复包":"下载备份"}</a></Button>}
+     {download&&<Button asChild variant="outline" size="sm"><a href={`/api/v1/backup/deliveries/${download.id}/download`} onClick={event=>{event.preventDefault();void downloadVerified(event.currentTarget.pathname)}} aria-label={`下载 ${download.name} 第 ${run.id} 轮备份`}><Download className="mr-1 size-4 shrink-0"/>{download.parent_id?"下载恢复包":"下载备份"}</a></Button>}
     </div>}
     {run.state==="running"?<Button variant="outline" size="sm" disabled={busy} onClick={()=>action("cancel",run)}>取消</Button>
      :run.deliveries.some(d=>d.state!=="success")&&<Button variant="outline" size="sm" disabled={busy} onClick={()=>action("retry",run)}>重试未完成目标</Button>}
@@ -88,7 +95,7 @@ function RunCard({run,action,busy,zone}:{zone?:string;run:BackupRun;action:(kind
    {d.error&&<p role="alert" className="mt-2 break-words text-sm text-red-600 dark:text-red-400">{d.error}</p>}
    {d.retention_error&&<p role="alert" className="mt-2 break-words text-sm text-amber-600 dark:text-amber-400">{d.retention_error}</p>}
    {d.pruned_at&&<p className="mt-2 text-xs text-muted-foreground">已按保留设置清理 · {time(d.pruned_at,zone)}</p>}
-   {d.state==="success"&&d.archive&&!d.pruned_at&&<div className="mt-3 flex flex-wrap items-center gap-2"><Button asChild variant="outline" size="sm"><a href={`/api/v1/backup/deliveries/${d.id}/download`} target="_blank" rel="noopener noreferrer"><Download className="mr-1 size-4"/>{d.parent_id?"下载完整恢复包":"下载到电脑"}</a></Button>{!!d.parent_id&&<span className="text-xs text-muted-foreground">包含基础包及所需增量</span>}</div>}
+   {d.state==="success"&&d.archive&&!d.pruned_at&&<div className="mt-3 flex flex-wrap items-center gap-2"><Button asChild variant="outline" size="sm"><a href={`/api/v1/backup/deliveries/${d.id}/download`} onClick={event=>{event.preventDefault();void downloadVerified(event.currentTarget.pathname)}}><Download className="mr-1 size-4"/>{d.parent_id?"下载完整恢复包":"下载到电脑"}</a></Button>{!!d.parent_id&&<span className="text-xs text-muted-foreground">包含基础包及所需增量</span>}</div>}
    {d.archive&&<p className="mt-2 break-all text-xs text-muted-foreground">文件：{d.archive}</p>}
    {d.sha256&&d.state==="success"&&<details className="mt-2 text-xs text-muted-foreground"><summary className="cursor-pointer">校验值 SHA-256</summary><code className="mt-1 block break-all">{d.sha256}</code></details>}
    {d.state!=="success"&&run.state!=="running"&&<Button className="mt-2" variant="outline" size="sm" disabled={busy} onClick={()=>action("retry",run,d.target_id)}>重试此目标</Button>}

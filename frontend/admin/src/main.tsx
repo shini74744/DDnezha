@@ -29,6 +29,7 @@ import NotificationPage from "./routes/notification"
 import ServerExpiryPage from "./routes/server-expiry"
 import SSHLoginPage from "./routes/ssh-login"
 import OnlineUserPage from "./routes/online-user"
+import AdminOperationLogs from "./routes/operation-logs"
 import ProfilePage from "./routes/profile"
 import SettingsPage from "./routes/settings"
 import CardSettings from "../../../appearance/admin/pages/card-settings"
@@ -142,7 +143,11 @@ const router = createBrowserRouter([
                 ),
             },
             {
-                path: "/dashboard/profile",
+                path: "/dashboard/operation-logs",
+ element: <AdminOperationLogs/>,
+ },
+ {
+ path: "/dashboard/profile",
                 element: (
                     <ServerProvider withServer withServerGroup>
                         <ProfilePage />

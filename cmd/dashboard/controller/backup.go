@@ -302,5 +302,6 @@ func downloadBackup(c *gin.Context) (any, error) {
 		// Abort the response instead of appending JSON to a partial backup file.
 		panic(http.ErrAbortHandler)
 	}
+	c.Set("action-success", true)
 	return nil, errNoop
 }

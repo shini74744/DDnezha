@@ -294,13 +294,6 @@ func backendPasswordGate() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		// Shared identity endpoints still support non-browser clients. A browser
-		// must not renew or retain its admin identity after losing the gate.
-		if !browserSessionRequest(c) && ((c.Request.Method == http.MethodGet && c.FullPath() == "/api/v1/profile") ||
-			(c.Request.Method == http.MethodPost && c.FullPath() == "/api/v1/refresh-token")) {
-			c.Next()
-			return
-		}
 		if checkBackendAccess(c, currentBackendAccessConfig(), "/dashboard/") {
 			c.Next()
 		}

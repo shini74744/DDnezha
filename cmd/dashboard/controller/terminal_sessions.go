@@ -216,6 +216,8 @@ func managedTerminalStream(c *gin.Context, m *managedTerminal) (any, error) {
 		return nil, err
 	}
 	upgraded = true
+	c.Set("action-success", true)
+	c.Set("audit-id", m.ServerID)
 	defer ws.Close()
 	ws.SetReadLimit(terminalWebSocketInputLimit)
 	_ = ws.SetReadDeadline(time.Now().Add(45 * time.Second))

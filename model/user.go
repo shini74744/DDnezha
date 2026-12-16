@@ -23,14 +23,18 @@ const DefaultAgentSecretLength = 32
 
 type User struct {
 	Common
-	Username       string `json:"username,omitempty" gorm:"uniqueIndex"`
-	Password       string `json:"-" gorm:"type:char(72)"`
-	Role           Role   `json:"role"`
-	AgentSecret    string `json:"agent_secret,omitempty" gorm:"type:char(32)"`
-	RejectPassword bool   `json:"reject_password,omitempty"`
-	TokenVersion   uint64 `json:"-" gorm:"not null;default:0"`
-	TOTPEnabled    bool   `json:"totp_enabled" gorm:"not null;default:false"`
-	TOTPGitHub     bool   `json:"totp_github" gorm:"column:totp_github;not null;default:false"`
+	// Keep private except for the interactive administrator user list.
+	LastLoginIP    string     `json:"-" gorm:"column:last_login_ip"`
+	LastLoginAt    *time.Time `json:"-" gorm:"column:last_login_at"`
+	Username       string     `json:"username,omitempty" gorm:"uniqueIndex"`
+	Password       string     `json:"-" gorm:"type:char(72)"`
+	Role           Role       `json:"role"`
+	AgentSecret    string     `json:"agent_secret,omitempty" gorm:"type:char(32)"`
+	RejectPassword bool       `json:"reject_password,omitempty"`
+	DangerPolicy   string     `json:"-" gorm:"type:text"`
+	TokenVersion   uint64     `json:"-" gorm:"not null;default:0"`
+	TOTPEnabled    bool       `json:"totp_enabled" gorm:"not null;default:false"`
+	TOTPGitHub     bool       `json:"totp_github" gorm:"column:totp_github;not null;default:false"`
 	// Inverse default preserves password MFA for already-enrolled accounts.
 	TOTPPasswordDisabled bool   `json:"totp_password_disabled" gorm:"column:totp_password_disabled;not null;default:false"`
 	TOTPSecret           string `json:"-"`

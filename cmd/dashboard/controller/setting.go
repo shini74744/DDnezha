@@ -15,6 +15,16 @@ import (
 	"github.com/nezhahq/nezha/service/singleton"
 )
 
+// Keep the unauthenticated sign-in bootstrap separate from probe settings.
+// Only return what the sign-in controls need, never a serialized Config.
+func loginOptions(c *gin.Context) {
+	settingsMutationMu.Lock()
+	cfg := singleton.Conf
+	options := gin.H{"language": strings.ReplaceAll(cfg.Language, "_", "-"), "oauth2_providers": cfg.Oauth2Providers}
+	settingsMutationMu.Unlock()
+	c.JSON(200, gin.H{"success": true, "data": gin.H{"config": options}})
+}
+
 // List settings
 // @Summary List settings
 // @Schemes
@@ -79,6 +89,10 @@ func listConfig(c *gin.Context) (*model.SettingResponse, error) {
 	if !authorized || !isAdmin {
 		configForGuests := configForTheme
 		var configDashboard model.ConfigDashboard
+		if !authorized {
+			configForGuests.DashboardAppearanceConfig = ""
+			configForGuests.CustomCodeDashboard = ""
+		}
 		if authorized {
 			configDashboard.AgentTLS = singleton.Conf.AgentTLS
 			configDashboard.InstallHost = singleton.Conf.InstallHost
@@ -88,7 +102,6 @@ func listConfig(c *gin.Context) (*model.SettingResponse, error) {
 				ConfigForGuests:          configForGuests,
 				ConfigDashboard:          configDashboard,
 				FrontendPasswordRequired: frontendPasswordRequiredLocked(time.Now()),
-				Oauth2Providers:          config.Oauth2Providers,
 			},
 			TSDBEnabled: singleton.TSDBEnabled(),
 		}
@@ -117,6 +130,9 @@ func updateConfig(c *gin.Context) (any, error) {
 	}
 	if sf.OnlineStatsDays != nil && (*sf.OnlineStatsDays < model.MinOnlineStatsDays || *sf.OnlineStatsDays > model.MaxOnlineStatsDays) {
 		return nil, errors.New("invalid online_stats_days")
+	}
+	if singleton.Conf.BackendWhitelist.Enabled && !singleton.Conf.BackendWhitelist.Allows(accessClient(c, sf.WebRealIPHeader)) {
+		return nil, errors.New("修改真实 IP 来源会导致当前账号无法访问后台，请先调整白名单")
 	}
 	var userTemplateValid bool
 	for _, v := range singleton.FrontendTemplates {

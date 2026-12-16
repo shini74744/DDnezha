@@ -28,6 +28,8 @@ import (
 func ServeWeb(frontendDist fs.FS) http.Handler {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
+	r.Use(waf.RealIp)
+	r.Use(auxiliaryIP)
 
 	if singleton.Conf.Debug {
 		gin.SetMode(gin.DebugMode)
@@ -38,7 +40,6 @@ func ServeWeb(frontendDist fs.FS) http.Handler {
 		r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerfiles.Handler))
 	}
 
-	r.Use(waf.RealIp)
 	r.Use(waf.Waf)
 	r.Use(recordPath)
 
@@ -73,19 +74,16 @@ func routers(r *gin.Engine, frontendDist fs.FS) {
 	registerAccessSky(r)
 	registerTelegramTerminalRoutes(r, frontendDist)
 
-	api := r.Group("api/v1", ddnezhaRequestBodyLimitMiddleware())
-	api.GET("/logo/assets/:name", serveLogoAsset)
-	api.HEAD("/logo/assets/:name", serveLogoAsset)
-	api.POST("/login", authMiddleware.LoginHandler)
-	api.POST("/oauth2/totp", csrfMiddleware(), commonHandler(verifyOAuthTOTP(authMiddleware)))
-	api.POST("/frontend-auth", frontendPasswordLogin)
-	api.POST("/backend-auth", backendPasswordLogin)
-	api.GET("/oauth2/:provider", commonHandler(oauth2redirect))
+	api := r.Group("api/v1", privateResponse, ddnezhaRequestBodyLimitMiddleware())
+	api.POST("/login", backendIP, backendPasswordGate(), authMiddleware.LoginHandler)
+	api.POST("/oauth2/totp", backendIP, backendPasswordGate(), csrfMiddleware(), commonHandler(verifyOAuthTOTP(authMiddleware)))
+	api.POST("/frontend-auth", frontendIP, frontendPasswordLogin)
+	api.POST("/backend-auth", backendIP, backendPasswordLogin)
+	api.GET("/oauth2/:provider", backendIP, backendPasswordGate(), commonHandler(oauth2redirect))
 
 	fallbackAuthMw := fallbackAuthMiddleware(authMiddleware)
-	fallbackAuth := api.Group("", fallbackAuthMw)
-	fallbackAuth.GET("/setting", commonHandler(listConfig))
-	fallbackAuth.GET("/oauth2/callback", commonHandler(oauth2callback(authMiddleware)))
+	api.GET("/login-options", backendIP, backendPasswordGate(), loginOptions)
+	api.GET("/oauth2/callback", backendIP, backendPasswordGate(), fallbackAuthMw, commonHandler(oauth2callback(authMiddleware)))
 
 	jwtMw := authMiddleware.MiddlewareFunc()
 	patMw := apiTokenAuthMiddleware()
@@ -95,11 +93,18 @@ func routers(r *gin.Engine, frontendDist fs.FS) {
 	// 才能按 scope 真实收口（否则匿名 PAT 请求会被当 guest，scope 失效）。
 	optionalAuthMw := utils.IfOr(singleton.Conf.ForceAuth, authMw, patOrFallbackAuthMiddleware(patMw, fallbackAuthMw))
 
-	optionalAuth := api.Group("", optionalAuthMw, frontendPasswordGate())
+	siteAuth := siteIdentity(optionalAuthMw, singleton.Conf.ForceAuth)
+	optionalAuth := api.Group("", frontendIP, siteAuth, frontendPasswordGate())
 	optionalAuth.GET("/link-atlas/history", restScopeMiddleware(model.ScopeInventoryRead), commonHandler(getAtlasHistory))
 	optionalAuth.GET("/link-atlas", restScopeMiddleware(model.ScopeInventoryRead), commonHandler(getLinkAtlas))
 	optionalAuth.GET("/ws/server", restScopeMiddleware(model.ScopeInventoryRead), commonHandler(serverStream))
-	optionalAuth.GET("/server-group", restScopeMiddleware(model.ScopeInventoryRead), commonHandler(listServerGroup))
+	// Shared data needs either an unlocked front end or a verified account
+	// with backend access. The login screen has its own minimal bootstrap.
+	shared := api.Group("", commonIP, siteAuth, sharedDataGate)
+	shared.GET("/setting", restScopeMiddleware(model.ScopeAdminAll), commonHandler(listConfig))
+	shared.GET("/server-group", restScopeMiddleware(model.ScopeInventoryRead), commonHandler(listServerGroup))
+	shared.GET("/logo/assets/:name", restScopeMiddleware(model.ScopeInventoryRead), serveLogoAsset)
+	shared.HEAD("/logo/assets/:name", restScopeMiddleware(model.ScopeInventoryRead), serveLogoAsset)
 
 	optionalAuth.GET("/server-traffic", restScopeMiddleware(model.ScopeInventoryRead), commonHandler(showPlanTraffic))
 	optionalAuth.GET("/service", restScopeMiddleware(model.ScopeServiceRead), commonHandler(showService))
@@ -120,8 +125,8 @@ func routers(r *gin.Engine, frontendDist fs.FS) {
 	// CSRF middleware applies group-wide. Safe methods short-circuit and
 	// PAT bearer requests bypass — so the only callers gated are
 	// cookie-JWT POST/PATCH/PUT/DELETE, which is exactly the H6 surface.
-	frontAuth := api.Group("", authMw, csrfMiddleware())
-	auth := api.Group("", authMw, backendPasswordGate(), csrfMiddleware())
+	frontAuth := api.Group("", frontendIP, backendIP, authMw, adminAudit, csrfMiddleware())
+	auth := api.Group("", backendIP, guardPanelSockets, authMw, adminAudit, backendPasswordGate(), csrfMiddleware(), requireDanger)
 	frontAuth.POST("/server/:id/bgp", restScopeMiddleware(model.ScopeServiceWrite), frontendPasswordGate(), commonHandler(startBGP))
 	frontAuth.POST("/server/:id/return-route", restScopeMiddleware(model.ScopeServiceWrite), frontendPasswordGate(), commonHandler(startReturnRoute))
 	frontAuth.POST("/server/:id/return-route/:target/:family", restScopeMiddleware(model.ScopeServiceWrite), frontendPasswordGate(), commonHandler(startReturnRouteTarget))
@@ -133,7 +138,12 @@ func routers(r *gin.Engine, frontendDist fs.FS) {
 	// 「自我管理」类端点 — 显式禁止 PAT 访问（避免 PAT 自我提权链）。
 	patForbidden := restPATForbiddenMiddleware()
 	auth.POST("/refresh-token", patForbidden, authMiddleware.RefreshHandler)
-	frontAuth.POST("/logout", patForbidden, commonHandler(logout))
+	api.POST("/logout", commonIP, authMw, adminAudit, csrfMiddleware(), patForbidden, commonHandler(logout))
+	auth.GET("/profile/danger", patForbidden, commonHandler(getDanger))
+	auth.PUT("/profile/danger", patForbidden, commonHandler(setDanger))
+	auth.POST("/profile/danger/verify", patForbidden, commonHandler(verifyDanger))
+	auth.GET("/admin-operation-logs", patForbidden, adminHandler(adminLogs))
+	auth.POST("/backup/deliveries/:id/authorize", patForbidden, adminHandler(permitBackup))
 	auth.GET("/profile", patForbidden, commonHandler(getProfile))
 	auth.POST("/profile", patForbidden, commonHandler(updateProfile))
 	auth.GET("/profile/totp", patForbidden, commonHandler(getTOTPStatus))
@@ -416,6 +426,17 @@ func adminHandler[T any](handler handlerFunc[T]) func(*gin.Context) {
 func handle[T any](c *gin.Context, handler handlerFunc[T]) {
 	data, err := handler(c)
 	if err == nil {
+		c.Set("action-success", true)
+		if id, ok := any(data).(uint64); ok {
+			c.Set("audit-id", id)
+		}
+		if tok, ok := any(data).(*model.APITokenCreateResponse); ok && tok != nil {
+			c.Set("audit-id", tok.ID)
+		}
+		if t, ok := any(data).(*model.CreateTerminalResponse); ok && t != nil {
+			c.Set("audit-id", t.ServerID)
+			permitTerminal(c, t.SessionID)
+		}
 		c.JSON(http.StatusOK, model.CommonResponse[T]{Success: true, Data: data})
 		return
 	}
@@ -425,6 +446,9 @@ func handle[T any](c *gin.Context, handler handlerFunc[T]) {
 		c.JSON(http.StatusOK, newErrorResponse(singleton.Localizer.ErrorT("database error")))
 		return
 	case *wsError:
+		if err.Error() == "" {
+			c.Set("action-success", true)
+		}
 		// Connection is upgraded to WebSocket, so c.Writer is no longer usable
 		if msg := err.Error(); msg != "" {
 			log.Printf("NEZHA>> websocket error: %v", err)
@@ -567,6 +591,7 @@ func fallbackToFrontend(frontendDist fs.FS) func(*gin.Context) {
 		regexp.MustCompile(`^/dashboard/server-group$`),
 		regexp.MustCompile(`^/dashboard/notification-group$`),
 		regexp.MustCompile(`^/dashboard/profile$`),
+		regexp.MustCompile(`^/dashboard/operation-logs$`),
 		regexp.MustCompile(`^/dashboard/settings$`),
 		regexp.MustCompile(`^/dashboard/settings/user$`),
 		regexp.MustCompile(`^/dashboard/settings/icons$`),
@@ -594,6 +619,9 @@ func fallbackToFrontend(frontendDist fs.FS) func(*gin.Context) {
 	}
 
 	return func(c *gin.Context) {
+		if !pageIP(c) {
+			return
+		}
 		if strings.HasPrefix(c.Request.URL.Path, "/api") {
 			c.JSON(http.StatusNotFound, newErrorResponse(errors.New("404 Not Found")))
 			return
@@ -627,7 +655,7 @@ func fallbackToFrontend(frontendDist fs.FS) func(*gin.Context) {
 		}
 		// Re-evaluate access windows on every navigation, including currently free windows.
 		c.Header("Cache-Control", "no-store")
-		if frontendPasswordRequired() && !validFrontendPasswordCookie(c) {
+		if !frontUnlocked(c) {
 			serveFrontendPasswordPage(c, c.Request.URL.RequestURI(), "", http.StatusOK)
 			return
 		}
