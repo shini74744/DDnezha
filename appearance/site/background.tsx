@@ -47,8 +47,26 @@ export function NativeBackground(){
  },[f]);
  const next=()=>setSelection(s=>s?{...s,index:s.index+1}:s);
  if(!f.enabled||!selection?.items.length)return null;
+ // A single clipped backdrop keeps the metrics in the normal scroll layer.
+ // Use the ordinary per-card filter until the grid has a valid outline.
+ const grid = ".server-card-list[data-size-cards][data-grid-glass]";
  return <>
-  <style data-nz-background-cards>{`html:not(.dark) .bg-card{background-color:rgba(255,255,255,${f.lightOpacity});backdrop-filter:blur(${f.lightBlur}px);-webkit-backdrop-filter:blur(${f.lightBlur}px);border-color:rgba(255,255,255,.3)}.dark .bg-card{background-color:rgba(13,11,9,${f.darkOpacity});backdrop-filter:blur(${f.darkBlur}px);border-color:rgba(13,11,9,.1)}`}</style>
+  <style data-nz-background-cards>{`
+   html:not(.dark) .bg-card{background-color:rgba(255,255,255,${f.lightOpacity});backdrop-filter:blur(${f.lightBlur}px);-webkit-backdrop-filter:blur(${f.lightBlur}px);border-color:rgba(255,255,255,.3)}
+   .dark .bg-card{background-color:rgba(13,11,9,${f.darkOpacity});backdrop-filter:blur(${f.darkBlur}px);border-color:rgba(13,11,9,.1)}
+   ${grid}{position:relative;isolation:isolate}
+   ${grid} > [data-server-card].bg-card{
+    -webkit-backdrop-filter:none;backdrop-filter:none;content-visibility:visible
+   }
+   ${grid}::before{
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    clip-path:var(--server-glass-outline);
+    -webkit-backdrop-filter:blur(${f.lightBlur}px);backdrop-filter:blur(${f.lightBlur}px)
+   }
+   .dark ${grid}::before{
+    -webkit-backdrop-filter:blur(${f.darkBlur}px);backdrop-filter:blur(${f.darkBlur}px)
+   }
+  `}</style>
   <BackgroundMedia media={media} source={selection.key} load={selection.load} onFailure={next}/>
   {notice&&<div className="nz-night-tip" translate="no">{notice}已开启</div>}
  </>;

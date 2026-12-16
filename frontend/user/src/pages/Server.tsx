@@ -590,7 +590,8 @@ export default function Servers({
 	]);
 
 	const sizeCards = import.meta.env.VITE_THEME_VARIANT !== "paper" && !presentation && inline !== "1" && filteredServers.length >= 20;
-	const serverGrid = useServerGridSizing(sizeCards);
+	const background = useFeature("background");
+	const serverGrid = useServerGridSizing(sizeCards, background.enabled);
 	const finishSort = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const prepareSort = useCallback((open: boolean) => {
 		clearTimeout(finishSort.current);

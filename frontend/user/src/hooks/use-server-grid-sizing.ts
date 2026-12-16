@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useHomeListActive } from "@/context/home-list-active";
+import { bindServerGridWheel } from "@/lib/server-grid-wheel";
 
 const compactQuery = "(max-width: 767px)";
 const isCompact = () => window.matchMedia?.(compactQuery)?.matches ?? false;
@@ -39,12 +41,65 @@ function trackCompactCards(grid: HTMLElement) {
 	return () => { sizes.disconnect(); children.disconnect(); };
 }
 
+// Build the rounded cutouts in grid coordinates, never viewport coordinates.
+// Read layout only after a resize or a change in grid membership/order.
+function trackGridGlass(grid: HTMLElement) {
+	if (!window.CSS?.supports?.("clip-path", 'path("M0 0H1V1Z")') ||
+		typeof ResizeObserver === "undefined") return;
+	const clear = () => {
+		grid.removeAttribute("data-grid-glass");
+		grid.style.removeProperty("--server-glass-outline");
+	};
+	const sizes = new ResizeObserver(() => {
+		const origin = grid.getBoundingClientRect();
+		if (!origin.width || !origin.height) return;
+		const paths: string[] = [];
+		for (const card of grid.children) {
+			if (!card.matches("[data-server-card].bg-card")) continue;
+			const box = card.getBoundingClientRect();
+			if (!box.width || !box.height) continue;
+			const x = box.left - origin.left, y = box.top - origin.top;
+			const r = Math.min(parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0,
+				box.width / 2, box.height / 2);
+			const w = box.width - 2 * r, h = box.height - 2 * r;
+			const arc = `a${r} ${r} 0 0 1`;
+			paths.push(`M${x + r} ${y}h${w}${arc} ${r} ${r}v${h}${arc} -${r} ${r}h-${w}${arc} -${r} -${r}v-${h}${arc} ${r} -${r}Z`);
+		}
+		if (!paths.length) return clear();
+		const outline = `path("${paths.join("")}")`;
+		if (grid.style.getPropertyValue("--server-glass-outline") !== outline) {
+			grid.style.setProperty("--server-glass-outline", outline);
+			grid.setAttribute("data-grid-glass", "");
+		}
+	});
+	const observe = () => {
+		// A reorder can change the cutouts even if total height is unchanged.
+		sizes.disconnect();
+		sizes.observe(grid);
+		for (const card of grid.children) sizes.observe(card, {box: "border-box"});
+	};
+	const children = new MutationObserver(observe);
+	children.observe(grid, {childList: true});
+	observe();
+	return () => { children.disconnect(); sizes.disconnect(); clear(); };
+}
+
 // Measure a card at its own height. In the desktop grid its normal used height
 // can include space contributed by a taller neighbour in the same row.
-export function useServerGridSizing(enabled: boolean) {
+export function useServerGridSizing(enabled: boolean, glass: boolean) {
 	const ref = useRef<HTMLElement>(null);
 	const compact = useSyncExternalStore(watchWidth, isCompact, () => false);
 	const lastMeasuredWidth = useRef(0);
+	const active = useHomeListActive();
+	useLayoutEffect(() => {
+		if (!active || !enabled || !glass || compact || !/Chrom(?:e|ium)\//.test(navigator.userAgent) ||
+			!window.matchMedia?.("(any-pointer: fine)").matches) return;
+		const main = ref.current?.closest("main");
+		if (main) return bindServerGridWheel(main);
+	}, [active, enabled, glass, compact]);
+	useLayoutEffect(() => {
+		if (enabled && glass && ref.current) return trackGridGlass(ref.current);
+	}, [enabled, glass]);
 	// Bars outside the viewport still receive the newest value. Only their
 	// half-second SVG width transitions are unnecessary until they approach it.
 	useEffect(() => {

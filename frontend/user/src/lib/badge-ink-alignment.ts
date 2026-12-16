@@ -164,7 +164,9 @@ function paintElement(element: HTMLElement) {
 	if (!lines.length) return;
 	const image = raster(lines, style, density, width);
 	if (!image) return;
-	const ctx = canvas.getContext("2d");
+	// These tiny, static labels need no independent GPU surfaces. Keeping
+	// their backing stores in software avoids hundreds of layers on long lists.
+	const ctx = canvas.getContext("2d", { willReadFrequently: true });
 	if (!ctx) return;
 	// Align the canvas origin and dimensions to display pixels, independently
 	// of the icon and of the text line box. No fractional bitmap resampling.

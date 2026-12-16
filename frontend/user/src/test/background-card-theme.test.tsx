@@ -56,6 +56,25 @@ it("uses configured light glass while preserving the dark card style", () => {
 	r.rerender(view(c));
 	expect(style()).toBeUndefined();
 });
+it("keeps the blur behind long server grids in both themes without covering card controls", () => {
+	const c = fixture();
+	Object.assign(c.features.background, { lightBlur: 7, darkBlur: 3 });
+	const r = render(view(c));
+	const sheet = r.container.querySelector<HTMLStyleElement>("style[data-nz-background-cards]")!.sheet!;
+	const grid = ".server-card-list[data-size-cards][data-grid-glass]";
+	const selector = grid + " > [data-server-card].bg-card";
+	const rule = (name: string) => (Array.from(sheet.cssRules) as CSSStyleRule[])
+		.find((entry) => entry.selectorText === name)!.style;
+	expect(rule(selector).getPropertyValue("backdrop-filter")).toBe("none");
+	expect(rule(selector).getPropertyValue("content-visibility")).toBe("visible");
+	const glass = rule(grid + "::before");
+	expect(glass.getPropertyValue("backdrop-filter")).toBe("blur(7px)");
+	expect(glass.getPropertyValue("pointer-events")).toBe("none");
+	expect(glass.getPropertyValue("clip-path")).toBe("var(--server-glass-outline)");
+	expect(glass.getPropertyValue("z-index")).toBe("-1");
+	expect(rule(".dark " + grid + "::before").getPropertyValue("backdrop-filter")).toBe("blur(3px)");
+	expect(rule("html:not(.dark) .bg-card").getPropertyValue("backdrop-filter")).toBe("blur(7px)");
+});
 it("does not change cards when appearance is disabled or no background is selected", () => {
 	const c = fixture();
 	c.enabled = false;
