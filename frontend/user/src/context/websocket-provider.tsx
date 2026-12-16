@@ -229,7 +229,13 @@ export const WebSocketProvider: React.FC<WebSocketProviderProps> = ({
    connect();
   };
   // pagehide/pageshow covers bfcache; beforeunload can be cancelled by the user.
-  const pause = () => { paused.current = true; cleanup(); };
+  const pause = () => {
+   paused.current = true;
+   cleanup();
+   // A page restored again within the recovery cooldown has no live socket
+   // or pending retry. Allow the next visible pageshow to reconnect once.
+   lastRecovery.current = -Infinity;
+  };
   const resume = () => { paused.current = false; recover(); };
   // Check the receipt of valid snapshots, not just the browser's OPEN flag.
   // Do not restart an exhausted retry sequence without a user/network event.

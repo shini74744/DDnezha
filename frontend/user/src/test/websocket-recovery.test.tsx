@@ -63,6 +63,23 @@ it("resumes from bfcache and ignores events from a replaced socket",()=>{
  act(()=>{Socket.instances[1].open();Socket.instances[1].sendFrame(2);stale?.({data:JSON.stringify({now:999,servers:[]})})});
  expect(view.result.current.lastData?.now).toBe(2);
 });
+it("restores a socket for each rapid page return and coalesces duplicate wakeups",()=>{
+ const view=mount();
+ for(let i=1;i<=3;i++){
+  act(()=>{Socket.instances[i-1].open();window.dispatchEvent(new Event("pagehide"));vi.advanceTimersByTime(150)});
+  expect(Socket.instances[i-1].readyState).toBe(3);
+  act(()=>{
+   window.dispatchEvent(new Event("pageshow"));
+   window.dispatchEvent(new Event("pageshow"));
+   window.dispatchEvent(new Event("focus"));
+  });
+  expect(Socket.instances).toHaveLength(i+1);
+ }
+ act(()=>{Socket.instances[3].open();Socket.instances[3].sendFrame(4)});
+ expect(view.result.current.connected).toBe(true);
+ expect(view.result.current.lastData?.now).toBe(4);
+ view.unmount();
+});
 it("does not disconnect when beforeunload is cancelled",()=>{
  const view=mount();act(()=>{Socket.instances[0].open();window.dispatchEvent(new Event("beforeunload",{cancelable:true}))});
  expect(view.result.current.connected).toBe(true);expect(Socket.instances).toHaveLength(1);
