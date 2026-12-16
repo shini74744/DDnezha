@@ -14,6 +14,7 @@ import { GlobalDisplaySettings } from "@/components/global-display-settings"
 import { ClockSettings, GreetingSettings } from "@appearance/admin/components/greeting-clock-settings"
 import { SakanaCharacters } from "@appearance/admin/components/sakana-characters"
 import { SpeedSettings } from "@appearance/admin/components/speed-settings"
+import { SnowSettings } from "@appearance/admin/components/snow-settings"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -474,6 +475,8 @@ function ThemeAppearanceEditor({
         >
             {d.key === "resourceCards" ? (
                 <ResourceCardSettings value={config.features[d.key]} labels={d.labels} onChange={value => patch(d.key, value)} />
+            ) : d.key === "snow" ? (
+                <SnowSettings definition={d} value={config.features.snow} onChange={value => patch("snow", value)} />
             ) : d.key === "font" && theme !== "doraemon-dist" ? (
                 <FontSettings value={config.features.font} onChange={value=>patch("font",value)}/>
             ) : ["heart","stars","sakura","links"].includes(d.key) && theme !== "doraemon-dist" ? (

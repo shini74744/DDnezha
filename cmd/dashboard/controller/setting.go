@@ -1,8 +1,10 @@
 package controller
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,13 +18,43 @@ import (
 )
 
 // Keep the unauthenticated sign-in bootstrap separate from probe settings.
-// Only return what the sign-in controls need, never a serialized Config.
+// Only expose the sign-in controls and public wallpaper, never a serialized Config.
 func loginOptions(c *gin.Context) {
 	settingsMutationMu.Lock()
 	cfg := singleton.Conf
 	options := gin.H{"language": strings.ReplaceAll(cfg.Language, "_", "-"), "oauth2_providers": cfg.Oauth2Providers}
+	raw := cfg.DashboardAppearanceConfig
 	settingsMutationMu.Unlock()
+	if image := loginWallpaper(raw); image != "" {
+		options["login_background"] = image
+	}
+	c.Header("Cache-Control", "private, no-store")
 	c.JSON(200, gin.H{"success": true, "data": gin.H{"config": options}})
+}
+
+// The login page must not receive private media credentials, custom code,
+// or unrelated dashboard settings. Only use a plain public image URL.
+func loginWallpaper(raw string) string {
+	var cfg struct {
+		Version  int  `json:"version"`
+		Enabled  bool `json:"enabled"`
+		Features struct {
+			Background struct {
+				Enabled bool   `json:"enabled"`
+				Image   string `json:"image"`
+			} `json:"background"`
+		} `json:"features"`
+	}
+	if raw == "" || json.Unmarshal([]byte(raw), &cfg) != nil || cfg.Version != 1 || !cfg.Enabled || !cfg.Features.Background.Enabled {
+		return ""
+	}
+	image := cfg.Features.Background.Image
+	u, err := url.Parse(image)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") ||
+		strings.ContainsAny(image, "?#\\") || len(image) > 8192 {
+		return ""
+	}
+	return image
 }
 
 // List settings

@@ -49,6 +49,7 @@ func TestDashboardAccessPasswords(t *testing.T) {
 	require.NoError(t, err)
 	secret := "fixture-access-only-0123456789abcdef"
 	config := fmt.Sprintf("language: en_US\nlisten_host: 127.0.0.1\nlisten_port: %d\nweb_real_ip_header: NZ::Use-Peer-IP\nagent_secret_key: %s\njwt_secret_key: %s\nfrontend_password_hash: %s\nbackend_password_hash: %s\nbackend_password_failures: 1\nbackend_password_ban_minutes: 15\ntsdb:\n  data_path: data/tsdb\n  max_memory_mb: 64\n", port, secret, secret, front, back)
+	config += `dashboard_appearance_config: '{"version":1,"enabled":true,"features":{"background":{"enabled":true,"image":"https://example.test/wall.webp"},"brand":{"enabled":true,"title":"private-brand"}}}'` + "\n"
 	require.NoError(t, os.WriteFile(filepath.Join(root, "data/config.yaml"), []byte(config), 0600))
 	jar, err := cookiejar.New(nil)
 	require.NoError(t, err)
@@ -161,6 +162,8 @@ func TestDashboardAccessPasswords(t *testing.T) {
 	resp, options := request("GET", "/api/v1/login-options", "")
 	require.Equal(t, 200, resp.StatusCode)
 	require.Contains(t, options, "oauth2_providers")
+	require.Contains(t, options, `"login_background":"https://example.test/wall.webp"`)
+	require.NotContains(t, options, "private-brand")
 	require.NotContains(t, options, "appearance_config")
 	resp, _ = request("GET", "/api/v1/setting", "")
 	require.Equal(t, 401, resp.StatusCode)

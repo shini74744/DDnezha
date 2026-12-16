@@ -42,12 +42,16 @@ export default function Root() {
         return null
     }
 
+    const wallpaper = settingData.config?.login_background
     return (
         <ThemeProvider defaultTheme="system">
             <DashboardAppearanceProvider raw={settingData?.config?.dashboard_appearance_config}>
             <AdminConfirmProvider>
             <DashboardUTCText/>
-            <section className="dashboard-page-frame text-sm mx-auto h-full flex flex-col justify-between">
+            <section className="dashboard-page-frame text-sm mx-auto h-full flex flex-col justify-between"
+                data-login-wallpaper={wallpaper ? "" : undefined}>
+                {wallpaper && <img className="dashboard-login-image" alt="" aria-hidden="true"
+                    referrerPolicy="no-referrer" src={wallpaper} fetchPriority="high" />}
                 <div className="dashboard-page-surface">
                     <Header />
                     <div className="dashboard-shell dashboard-content">

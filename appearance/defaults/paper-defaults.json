@@ -556,6 +556,8 @@
     },
     "snow": {
       "enabled": false,
+      "desktopAccumulation": false,
+      "mobileAccumulation": true,
       "count": 40,
       "interval": 2000,
       "mobileCount": 20

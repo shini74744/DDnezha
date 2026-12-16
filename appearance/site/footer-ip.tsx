@@ -11,12 +11,13 @@ export function NativeFooterIP() {
 	const { connected, lastData } = useWebSocketContext();
 	const mobile = isTouchDevice(),
 		native = isBuiltInFooterURL(f.url);
-	const ready = connected && lastData !== null,
-		allowed = !mobile;
-	const shown = f.enabled && allowed && ready && visible && !dismissed;
+	const allowed = !mobile;
 	const layout = useAppearanceLayout();
 	const footer = useFeature("footer");
 	const [host, setHost] = useState<HTMLDivElement | null>(null);
+	// The built-in network card uses visitor-side measurements, independently of the server list.
+	const ready = (connected && lastData !== null) || (native && !!host?.closest("[data-home-layout]"));
+	const shown = f.enabled && allowed && ready && visible && !dismissed;
 	const panelRef = useRef<HTMLDivElement>(null);
 	useLayoutEffect(() => {
 		const slot = layout.footer.current;

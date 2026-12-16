@@ -1147,14 +1147,18 @@
   {
     "key": "snow",
     "title": "雪花",
-    "description": "飘落雪花动画",
+    "description": "经典飘雪或卡片积雪，页面宽度不超过 768px 时使用手机端设置",
     "defaults": {
       "enabled": true,
+      "desktopAccumulation": false,
+      "mobileAccumulation": true,
       "count": 40,
       "interval": 2000,
       "mobileCount": 20
     },
     "labels": {
+      "desktopAccumulation": "电脑端",
+      "mobileAccumulation": "手机端",
       "count": "桌面雪花数量",
       "interval": "生成间隔（毫秒）",
       "mobileCount": "移动端雪花数量"

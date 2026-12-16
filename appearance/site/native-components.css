@@ -120,7 +120,7 @@
 }
 .nz-native-quote {
 	position: absolute;
-	top: 0;
+	top: -2px;
 	left: 0;
 	width: 100%;
 	padding: 10px;
@@ -352,7 +352,7 @@
 	position: absolute;
 	pointer-events: none;
 }
-.nz-native-particles .snowflake {
+[data-native-snow="classic"] > .snowflake {
 	top: -10px;
 	color: white;
 	animation: nz-native-fall linear infinite;
@@ -369,6 +369,108 @@
 		transform: translate(-20px, 100vh);
 		opacity: 0;
 	}
+}
+/* A shared breeze moves the entire field. The two distant planes tile
+   exactly one period per pass and never need per-frame DOM updates. */
+.nz-native-particles[data-native-snow="weather"] {
+	left: -32px;
+	width: calc(100% + 64px);
+	animation: nz-snow-breeze 19s ease-in-out infinite;
+}
+[data-native-snow="weather"]::before,
+[data-native-snow="weather"]::after {
+	content: "";
+	position: absolute;
+	inset: calc(-1 * var(--snow-tile)) -28px 0;
+	--snow-tile: 512px;
+	background: url("./snow-powder.svg") center top / auto var(--snow-tile) repeat;
+	opacity: 0;
+	animation:
+		nz-snow-powder 9s linear infinite,
+		nz-snow-arrive 4s ease-out forwards;
+	animation-delay: var(--snow-delay);
+}
+[data-native-snow="weather"]::after {
+	--snow-tile: 352px;
+	background-position: 87px 91px;
+	animation-duration: 13s, 6s;
+}
+@keyframes nz-snow-arrive {
+	to { opacity: var(--snow-veil); }
+}
+@keyframes nz-snow-breeze {
+	0%, 100% { transform: translateX(-12px); }
+	23% { transform: translateX(9px); }
+	37% { transform: translateX(4px); }
+	54% { transform: translateX(28px); }
+	82% { transform: translateX(-21px); }
+}
+@keyframes nz-snow-powder {
+	from { transform: translate3d(0, 0, 0); }
+	33% { transform: translate3d(14px, calc(var(--snow-tile) * 0.33), 0); }
+	73% { transform: translate3d(-9px, calc(var(--snow-tile) * 0.73), 0); }
+	to { transform: translate3d(0, var(--snow-tile), 0); }
+}
+/* Rasterize the six crystal variants at 48px before scaling. Keep the
+   trajectory, drift and changing tilt on the same composited element. */
+[data-native-snow="weather"] > .snowflake {
+	top: -48px;
+	width: 48px;
+	height: 48px;
+	margin-left: -24px;
+	opacity: 0;
+	background: url("./snow-crystals.svg") var(--snow-cell) center / 600% 100% no-repeat;
+	animation:
+		nz-snow-fall var(--snow-time) linear infinite,
+		nz-snow-sway var(--snow-period) ease-in-out infinite alternate,
+		nz-snow-roll var(--snow-roll) ease-in-out infinite alternate;
+}
+.nz-native-particles[data-native-snow="weather"][data-paused],
+[data-native-snow="weather"][data-paused]::before,
+[data-native-snow="weather"][data-paused]::after,
+[data-native-snow="weather"][data-paused] > .snowflake {
+	animation-play-state: paused;
+}
+[data-native-snow="weather"] > .snowflake[data-landed] {
+	visibility: hidden;
+}
+.server-overview > [data-ui-card]:has(> [data-snow-cap]) {
+	position: relative;
+}
+canvas[data-snow-cap] {
+	position: absolute;
+	pointer-events: none;
+	user-select: none;
+	top: -9px;
+	left: 0;
+	width: 100%;
+	height: 36px;
+	filter: drop-shadow(0 1px 1px rgb(39 75 111 / 20%));
+}
+@keyframes nz-snow-fall {
+	from {
+		translate: calc(-1 * var(--snow-wind)) 0;
+		opacity: 0;
+	}
+	6%, 93% {
+		opacity: var(--snow-alpha);
+	}
+	to {
+		translate: var(--snow-wind) calc(100vh + 96px);
+		opacity: 0;
+	}
+}
+@keyframes nz-snow-sway {
+	from {
+		transform: translate3d(calc(-1 * var(--snow-sway)), 3px, 0) rotate(-25deg) scale(var(--snow-scale));
+	}
+	to {
+		transform: translate3d(var(--snow-sway), -4px, 0) rotate(var(--snow-spin)) scale(var(--snow-scale));
+	}
+}
+@keyframes nz-snow-roll {
+	from { rotate: x var(--snow-tilt); }
+	to { rotate: x calc(-0.84 * var(--snow-tilt)); }
 }
 .nz-native-particles .heart {
 	width: var(--heart-size, 10px);

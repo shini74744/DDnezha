@@ -20,6 +20,7 @@ import {
 	visitorText,
 } from "@appearance/site/native-visitor-ip";
 import { NativeParticleEffects } from "@appearance/site/native-particles";
+import { deposit, snowRows } from "@appearance/site/settled-snow";
 import {
 	NativeProtection,
 	NativeFont,
@@ -314,6 +315,141 @@ describe("native layout and lifecycle", () => {
 			width === 390 ? 2 : 4,
 		);
 		v.unmount();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("keeps classic flakes above 768px until desktop accumulation is selected", async () => {
+		width = 769;
+		const match = window.matchMedia;
+		vi.stubGlobal("matchMedia", (q: string) => ({
+			...match(q),
+			matches: q.includes("pointer: fine") || match(q).matches,
+		}));
+		const c = config(["snow"]);
+		Object.assign(c.features.snow, { interval: 100, count: 4, mobileCount: 2 });
+		const v = mount(c, <NativeParticleEffects />);
+		await advance(450);
+		expect(v.container.querySelector('[data-native-snow="classic"]')?.textContent).toMatch(/^[✼✽❄]{4}$/u);
+		expect(v.container.querySelector("[data-snow-cap]")).toBeNull();
+		c.features.snow.desktopAccumulation = true;
+		v.refresh();
+		const layer = v.container.querySelector('[data-native-snow="weather"]')!;
+		expect(layer).toBeInTheDocument();
+		expect(layer.children).toHaveLength(4);
+		expect(layer.firstElementChild).toHaveStyle({ animationDelay: "100ms" });
+		c.features.snow.interval = 500;
+		v.refresh();
+		expect(layer.firstElementChild).toHaveStyle({ animationDelay: "500ms" });
+		v.unmount();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("supports classic mobile snow at 768px independently of the desktop style", async () => {
+		width = 768;
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+		const c = config(["snow"]);
+		Object.assign(c.features.snow, { interval: 100, count: 4, mobileCount: 2,
+			desktopAccumulation: true, mobileAccumulation: false });
+		const v = mount(c, <NativeParticleEffects />);
+		await advance(300);
+		expect(v.container.querySelector('[data-native-snow="classic"]')?.textContent).toHaveLength(2);
+		c.features.snow.mobileAccumulation = true;
+		v.refresh();
+		expect(v.container.querySelector('[data-native-snow="weather"]')?.children).toHaveLength(2);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it.each([768, 769, 820, 1024])("uses only the viewport width on an iPad with a trackpad at %i", (viewport) => {
+		width = viewport;
+		const match = window.matchMedia;
+		vi.stubGlobal("matchMedia", (q: string) => ({
+			...match(q),
+			matches: q.includes("pointer: fine") || match(q).matches,
+		}));
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+		Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+		try {
+			const v = mount(config(["snow"]), <NativeParticleEffects />);
+			expect(v.container.querySelector("[data-native-snow]")).toHaveAttribute("data-native-snow", viewport <= 768 ? "weather" : "classic");
+		} finally {
+			Reflect.deleteProperty(navigator, "maxTouchPoints");
+		}
+	});
+	it("limits snow to the first two layout rows and reduces the lower drift", () => {
+		let columns = 4;
+		const makeGrid = () => {
+			const grid = document.createElement("section");
+			for (let i = 0; i < 4; i++) {
+				const card = document.createElement("div");
+				card.setAttribute("data-ui-card", "");
+				Object.defineProperties(card, {
+					offsetWidth: { value: 180 },
+					offsetTop: { get: () => Math.floor(i / columns) * 100 },
+				});
+				grid.append(card);
+			}
+			return grid;
+		};
+		const grid = makeGrid(), stats = makeGrid();
+		expect([...snowRows(grid, stats).values()]).toEqual([1, 1, 1, 1, 0.6, 0.6, 0.6, 0.6]);
+		expect([...snowRows(grid, null).values()]).toEqual([1, 1, 1, 1]);
+		columns = 2;
+		vi.stubGlobal("scrollY", 500);
+		const wrapped = snowRows(grid, stats);
+		expect([...wrapped.values()]).toEqual([1, 1, 0.6, 0.6]);
+		expect([...wrapped.keys()].every((node) => node.parentElement === grid)).toBe(true);
+		columns = 1;
+		expect([...snowRows(grid, stats).values()]).toEqual([1, 0.6]);
+	});
+	it("builds small local drifts from repeated impacts without overflowing the card", () => {
+		const snow = new Float32Array(160);
+		deposit(snow, 55, 7, 2);
+		expect(snow[55]).toBe(2);
+		expect(snow[54]).toBeLessThan(snow[55]);
+		expect(snow[63]).toBe(0);
+		for (let i = 0; i < 200; i++) deposit(snow, 55, 7, 2);
+		expect(snow[55]).toBeGreaterThan(2);
+		expect(Math.max(...snow)).toBeLessThanOrEqual(8);
+		deposit(snow, 0.4, 8, 2);
+		expect(snow[0]).toBeGreaterThan(0);
+		expect(snow[159]).toBe(0);
+	});
+	it("staggers real snow particles without a React timer and pauses hidden tabs", () => {
+		const c = config(["snow"]);
+		Object.assign(c.features.snow, { interval: 350, count: 3, desktopAccumulation: true });
+		const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+		const v = mount(c, <NativeParticleEffects />);
+		const layer = v.container.querySelector("[data-native-snow]")!;
+		const flakes = Array.from(layer.querySelectorAll<HTMLElement>(".snowflake"));
+		expect(flakes.map((flake) => flake.style.animationDelay)).toEqual([
+			"350ms",
+			"700ms",
+			"1050ms",
+		]);
+		expect(layer).toHaveAttribute("aria-hidden", "true");
+		expect(layer.textContent).toBe("");
+		expect((layer as HTMLElement).style.getPropertyValue("--snow-delay")).toBe("350ms");
+		for (const flake of flakes) {
+			expect(flake.style.getPropertyValue("--snow-cell")).toMatch(
+				/^(0|20|40|60|80|100)%$/,
+			);
+			const scale = Number(flake.style.getPropertyValue("--snow-scale"));
+			expect(scale).toBeGreaterThanOrEqual(5 / 48);
+			expect(scale).toBeLessThanOrEqual(25 / 48);
+		}
+		expect(vi.getTimerCount()).toBe(0);
+		const positions = flakes.map((flake) => flake.style.left);
+		hidden.mockReturnValue(true);
+		fireEvent(document, new Event("visibilitychange"));
+		expect(layer).toHaveAttribute("data-paused");
+		hidden.mockReturnValue(false);
+		fireEvent(document, new Event("visibilitychange"));
+		expect(layer).not.toHaveAttribute("data-paused");
+		c.features.snow.count = 4;
+		v.refresh();
+		expect(layer.children).toHaveLength(4);
+		expect(flakes.map((flake) => flake.style.left)).toEqual(positions);
+		expect(layer.firstElementChild).toBe(flakes[0]);
+		c.features.snow.enabled = false;
+		v.refresh();
+		expect(v.container.querySelector("[data-native-snow]")).toBeNull();
 		expect(vi.getTimerCount()).toBe(0);
 	});
 	it("side image supports keyboard movement inside viewport", () => {

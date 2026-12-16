@@ -106,7 +106,7 @@ function Login() {
         )
 
     return (
-        <div className="mt-28 sm:max-w-sm m-auto max-w-xs">
+        <div className="dashboard-login-panel mt-28 sm:max-w-sm m-auto max-w-xs">
             {searchParams.get("reason") === "expired" && (
                 <p role="status" className="mb-6 text-sm text-muted-foreground">登录已过期，请重新登录。</p>
             )}

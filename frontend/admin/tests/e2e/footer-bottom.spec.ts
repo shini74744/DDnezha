@@ -108,11 +108,14 @@ test("desktop footer sits at the viewport bottom until the first server snapshot
     })
 
     const pending = page.locator("[data-home-pending]")
-    const gaps = () => page.locator(".nz-footer-side > a").evaluateAll(links =>
-        links.map(link => innerHeight - link.getBoundingClientRect().bottom))
     const nearBottom = async () => {
-        const distances = await gaps()
-        return distances.length === 2 && distances.every(gap => gap >= 0 && gap <= 24)
+        return page.locator("[data-footer-network-slot]").evaluate(slot => {
+            const box = slot.querySelector(".nz-net-card")?.getBoundingClientRect()
+            const sides = Array.from(slot.querySelectorAll(".nz-footer-side > a"))
+            return !!box && box.top >= slot.getBoundingClientRect().top - 1 &&
+                Math.abs(innerHeight - box.bottom) <= 2 && sides.length === 2 &&
+                sides.every(link => link.getBoundingClientRect().bottom <= innerHeight)
+        })
     }
 
     await page.setViewportSize({ width: 1366, height: 768 })
@@ -126,7 +129,7 @@ test("desktop footer sits at the viewport bottom until the first server snapshot
     await page.reload()
     await expect(pending).toContainText("监控连接中")
     await expect.poll(nearBottom).toBe(true)
-    await expect(page.locator("[data-native-footer-ip]")).toHaveAttribute("data-visible", "false")
+    await expect(page.locator("[data-native-footer-ip]")).toHaveAttribute("data-visible", "true")
     await expect.poll(() => typeof publish).toBe("function")
     publish!()
     await expect(pending).toHaveCount(0)

@@ -1,9 +1,10 @@
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, memo, useEffect, useRef, useState } from "react";
 import { handleRocketContextMenu, isDesktopMouse } from "../shared/rocket-scroll";
 import type { Feature } from "./config";
 import { useAppearance } from "./context";
 import { isTouchDevice, useMedia, usePastScrollThreshold } from "./native-hooks";
 import { FeatureScope } from "./scope";
+import { collectSnow } from "./settled-snow";
 
 export function NativeCanvas({
 	kind,
@@ -186,18 +187,14 @@ function PointerParticles({
 		</div>
 	);
 }
-function Snow({ config }: { config: Feature }) {
-	const mobile = useMedia("(max-width:768px)"),
-		[flakes, setFlakes] = useState<Particle[]>([]);
-	const count = mobile ? config.mobileCount : config.count;
+
+function ClassicSnow({ count, interval }: { count: number; interval: number }) {
+	const [flakes, setFlakes] = useState<Particle[]>([]);
 	useEffect(() => {
 		setFlakes([]);
+		if (count <= 0) return;
 		let number = 0;
 		const timer = setInterval(() => {
-			if (number >= count) {
-				clearInterval(timer);
-				return;
-			}
 			const flake: Particle = {
 				id: number++,
 				className: "snowflake",
@@ -211,15 +208,89 @@ function Snow({ config }: { config: Feature }) {
 				},
 			};
 			setFlakes((old) => [...old, flake]);
-		}, config.interval);
+			if (number >= count) clearInterval(timer);
+		}, interval);
 		return () => clearInterval(timer);
-	}, [count, config.interval]);
+	}, [count, interval]);
 	return (
-		<div className="nz-native-particles" data-native-snow aria-hidden>
+		<div className="nz-native-particles" data-native-snow="classic" aria-hidden>
 			{flakes.map((p) => (
 				<span key={p.id} className={p.className} style={p.style}>
 					{p.text}
 				</span>
+			))}
+		</div>
+	);
+}
+
+// The middle distance is in focus. Large flakes close to the viewer
+// use the last two, progressively softer cells of the sprite sheet.
+function makeFlake() {
+	const depth = Math.random();
+	const size = 5 + 20 * depth ** 2;
+	const cell = depth > 0.93 ? 5 : depth > 0.8 ? 4 : Math.floor(Math.random() * 4);
+	const direction = Math.random() < 0.5 ? -1 : 1;
+	return {
+		left: `${Math.random() * 100}%`,
+		"--snow-cell": `${cell * 20}%`,
+		"--snow-scale": size / 48,
+		"--snow-alpha": cell === 5 ? 0.54 : 0.54 + depth * 0.42,
+		"--snow-time": `${10.5 - depth * 7.9 + Math.random() * 1.45}s`,
+		"--snow-wind": `${18 + depth * 43 + Math.random() * 24}px`,
+		"--snow-sway": `${direction * (4 + depth * 17 + Math.random() * 6)}px`,
+		"--snow-period": `${1.45 + Math.random() * 2.4}s`,
+		"--snow-spin": `${direction * (30 + Math.random() * 64)}deg`,
+		"--snow-tilt": `${direction * (28 + Math.random() * 38)}deg`,
+		"--snow-roll": `${1.6 + Math.random() * 2.9}s`,
+	} as CSSProperties;
+}
+
+const Snowflake = memo(function Snowflake({ delay }: { delay: number }) {
+	const [style] = useState(makeFlake);
+	return (
+		<span
+			className="snowflake"
+			style={{ ...style, animationDelay: `${delay}ms` }}
+		/>
+	);
+});
+
+function Snow({ config }: { config: Feature }) {
+	const mobile = useMedia("(max-width:768px)");
+	const accumulate = mobile ? (config.mobileAccumulation ?? true) : config.desktopAccumulation;
+	return accumulate
+		? <WeatherSnow config={config} mobile={mobile} />
+		: <ClassicSnow count={mobile ? config.mobileCount : config.count} interval={config.interval} />;
+}
+
+function WeatherSnow({ config, mobile }: { config: Feature; mobile: boolean }) {
+	const count = mobile ? config.mobileCount : config.count;
+	const layer = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (layer.current && count > 0) return collectSnow(layer.current);
+	}, [count, config.interval]);
+	const [paused, setPaused] = useState(() => document.hidden);
+	useEffect(() => {
+		const update = () => setPaused(document.hidden);
+		document.addEventListener("visibilitychange", update);
+		return () => document.removeEventListener("visibilitychange", update);
+	}, []);
+	return (
+		<div
+			className="nz-native-particles"
+			ref={layer}
+			data-native-snow="weather"
+			style={
+				{
+					"--snow-veil": Math.min(0.92, (count - 1) / (mobile ? 26 : 52)),
+					"--snow-delay": `${config.interval}ms`,
+				} as CSSProperties
+			}
+			data-paused={paused || undefined}
+			aria-hidden
+		>
+			{Array.from({ length: count }, (_, i) => (
+				<Snowflake key={i} delay={(i + 1) * config.interval} />
 			))}
 		</div>
 	);

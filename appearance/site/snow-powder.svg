@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="512" viewBox="0 0 640 512">
+  <!-- A seamless field of distant, lightly motion-blurred snow. -->
+  <g fill="none" stroke="#f9fdff" stroke-linecap="round">
+    <path opacity=".76" stroke-width="1.5" d="M47 40l.5 1.6M154 67l.1 1M492 5l.2 1.4M242 98l.5 2M321 58l.2 1M417 132l.2 1.3M538 76l.3 1.5M599 176l.2 1M210 237l.3 1.8M97 181l.6 1.6M368 231l.4 1M20 259l.4 1M138 399l.2 1.6M65 315l.4 1M282 357l.6 1M202 495l.4 1.2M519 286l.2 1.5M444 357l.7 1.5M621 409l.2 1.7M549 475l.7 2M318 459l.3 1.3M373 470l.4 2"/>
+    <path opacity=".56" stroke-width="1.1" d="M12 147l.2 1M83 92l.4 1M142 154l.3 .8M177 190l.4 1M286 123l.3 1M377 10l.2 1M395 39l.4 .8M480 69l.2 .7M606 78l.3 .7M594 199l.1 1M558 246l.2 .9M500 158l.2 1M408 248l.4 1M307 231l.5 1M239 302l.4 1M180 306l.4 .8M286 425l.2 1M568 394l.5 1M328 336l.3 1M498 422l.3 .8M450 408l.4 1M199 391l.2 .8M74 444l.2 1M48 468l.6 .9M438 490l.2 .6M21 362l.2 .9M90 270l.3 1M175 480l.3 1M595 333l.4 1M475 183l.3 .7"/>
+    <path opacity=".58" stroke-width="2.2" d="M127 14l.5 1M349 141l.4 1.5M549 185l.6 1.8M291 286l.6 1.8M163 275l.3 1.3M358 373l.8 1.2M596 462l.5 2M55 485l.6 1.4M531 352l.3 1.6"/>
+  </g>
+</svg>
