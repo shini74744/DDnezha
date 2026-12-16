@@ -1,11 +1,36 @@
-import {useEffect,useMemo,useState} from "react";
-import {useFeature} from "./context";
+import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode} from "react";
+import {AppearanceProvider, useFeature} from "./context";
 import {FeatureScope} from "./scope";
 import {BackgroundMedia} from "./background-media";
 import {setBackgroundPeakCut} from "./background-state";
 import {matchesRegion,selectBackground,type Media} from "./background-config";
 import {entryWallpaper} from "./entry-wallpaper";
 import {getBackgroundLoad,type BackgroundLoad} from "./background-load";
+
+// Account changes must remount the viewer's data tree. Keep only the site's
+// decorative media outside it, never a setting response or a user snapshot.
+const Wallpaper = createContext<((raw: string) => void) | null>(null);
+export function WallpaperHost({ children }: { children: ReactNode }) {
+ const [raw, setRaw] = useState("");
+ return <Wallpaper.Provider value={setRaw}>
+  {raw && <AppearanceProvider raw={raw}><NativeBackground /></AppearanceProvider>}
+  {children}
+ </Wallpaper.Provider>;
+}
+
+export function useHostedWallpaper(pending: boolean, preview: boolean) {
+ const publish = useContext(Wallpaper);
+ const background = useFeature("background");
+ const video = useFeature("video");
+ useLayoutEffect(() => {
+  if (!publish || pending) return;
+  publish(!preview && background.enabled
+   ? JSON.stringify({version: 1, enabled: true, features: {background, video}})
+   : "");
+ }, [publish, pending, preview, background, video]);
+ return !!publish;
+}
+
 type Selection={items:Media[];key:string;label:string;index:number;load:BackgroundLoad};
 export function NativeBackground(){
  const rawBackground=useFeature("background");
@@ -20,7 +45,7 @@ export function NativeBackground(){
   let region=false,previous="",noticeTimer=0;
   const mobile=()=>/Android|iPhone|iPad|iPod|Windows Phone|Mobi/i.test(navigator.userAgent)||innerWidth<768;
   const update=()=>{
-   if(!scope.active)return;
+   if(!scope.active || document.hidden || !window.innerWidth || !window.innerHeight)return;
    const isMobile=mobile(),plan=selectBackground(f,isMobile,region),key=plan.key+JSON.stringify(plan.media);
    const load=getBackgroundLoad(f,isMobile),signature=key+JSON.stringify(load);
    setBackgroundPeakCut(plan.peak);
@@ -33,8 +58,14 @@ export function NativeBackground(){
    scope.clearTimeout(noticeTimer);
    if(plan.label)noticeTimer=scope.setTimeout(()=>setNotice(""),10000);
   };
-  update();scope.setInterval(update,1000);scope.listen(window,"resize",update);
-  scope.listen(document,"visibilitychange",update);
+  let pendingResize = 0;
+  const stabilized = () => {
+   scope.clearTimeout(pendingResize);
+   if (!document.hidden) pendingResize = scope.setTimeout(update, 150);
+  };
+  update();scope.setInterval(update,1000);scope.listen(window,"resize",stabilized);
+  scope.listen(document,"visibilitychange",stabilized);
+  scope.listen(window,"pageshow",stabilized);
   void(async()=>{
    if(f.regionEnabled&&f.regionApi)try{
     const response=await scope.fetch(f.regionApi,{credentials:"omit"});

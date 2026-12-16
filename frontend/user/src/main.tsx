@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { Toaster } from "sonner";
 
 import App from "./App";
+import { WallpaperHost } from "@appearance/site/background";
 import { ThemeColorManager } from "./components/ThemeColorManager";
 import { ThemeProvider } from "./components/ThemeProvider";
 import { CommandProvider } from "./context/command-provider";
@@ -34,6 +35,7 @@ ReactDOM.createRoot(rootElement).render(
 	<ThemeProvider storageKey={import.meta.env.VITE_THEME_VARIANT === "doraemon" ? "doraemon-ui-theme" : import.meta.env.VITE_THEME_VARIANT === "paper" ? "paper-ui-theme" : "vite-ui-theme"}>
 		{import.meta.env.VITE_THEME_VARIANT === "default" && <ThemeColorManager />}
 		<QueryClientProvider client={queryClient}>
+			<WallpaperHost>
 			<WebSocketProvider url="/api/v1/ws/server">
 				<CommandProvider>
 					<StatusProvider>
@@ -61,6 +63,7 @@ ReactDOM.createRoot(rootElement).render(
 					</StatusProvider>
 				</CommandProvider>
 			</WebSocketProvider>
+			</WallpaperHost>
 		</QueryClientProvider>
 	</ThemeProvider>,
 );

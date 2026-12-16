@@ -96,7 +96,7 @@ const MainApp: React.FC = () => {
 	return (
 		<ErrorBoundary>
 <AppearanceProvider raw={settingData?.data?.config?.appearance_config}>
-<NativeEffects atlas={isAtlas}/>
+<NativeEffects atlas={isAtlas} waitingForSettings={isPending}/>
 			{/* 固定定位的背景层 */}
 			{customBackgroundImage && (
 				<div

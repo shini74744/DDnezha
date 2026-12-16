@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BackgroundMedia } from "@appearance/site/background-media";
+import { WallpaperHost, useHostedWallpaper } from "@appearance/site/background";
 import { AppearanceProvider } from "@appearance/site/context";
 import { defaults } from "@appearance/site/config";
 import type { Media } from "@appearance/site/background-config";
@@ -39,6 +40,47 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
+function Skin({pending}: {pending: boolean}) {
+	useHostedWallpaper(pending, false);
+	return null;
+}
+
+it("keeps only the decoded wallpaper during a viewer change and respects disabling it", async () => {
+	const config = defaults();
+	config.enabled = true;
+	const bg = config.features.background;
+	Object.assign(bg, {enabled: true, regionEnabled: false, scheduleEnabled: false,
+		desktopMedia: [img("stable")], mobileMedia: [img("stable")], desktopLoadEffect: "none"});
+	const tree = (id: number, pending: boolean) => <WallpaperHost>
+		<AppearanceProvider key={id} raw={pending ? undefined : JSON.stringify(config)}>
+			<Skin pending={pending} />
+		</AppearanceProvider>
+	</WallpaperHost>;
+	const view = render(tree(1, false));
+	const image = view.container.querySelector("img")!;
+	await load(image);
+	expect(phase(image)).toBe("visible");
+	view.rerender(tree(0, true));
+	expect(view.container.querySelector("img")).toBe(image);
+	view.rerender(tree(0, false));
+	expect(view.container.querySelector("img")).toBe(image);
+	expect(phase(image)).toBe("visible");
+	bg.enabled = false;
+	view.rerender(tree(0, false));
+	expect(view.container.querySelector(".nz-media")).toBeNull();
+});
+
+it("settles a partially revealed background across pagehide and pageshow", async () => {
+	const view = render(ui(img("page")));
+	const image = view.container.querySelector("img")!;
+	await load(image);
+	expect(phase(image)).toBe("revealing");
+	fireEvent(window, new Event("pagehide"));
+	fireEvent(window, new Event("pageshow"));
+	expect(view.container.querySelector("img")).toBe(image);
+	expect(phase(image)).toBe("visible");
+});
+
 it("does not reveal until image decoding completes, then reuses the loaded node", async () => {
 	const view = render(ui(img("first")));
 	const image = view.container.querySelector("img")!;

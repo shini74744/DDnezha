@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/hooks/use-theme";
-import { NativeBackground } from "./background";
+import { NativeBackground, useHostedWallpaper } from "./background";
 import { useAppearance } from "./context";
 import { NativeFooterIP } from "./footer-ip";
 import {
@@ -16,7 +16,10 @@ import "./appearance.css";
 import "./light-readability.css";
 import "./native-components.css";
 
-export function NativeEffects({ preview = false, atlas = false }: { preview?: boolean; atlas?: boolean } = {}) {
+export function NativeEffects({ preview = false, atlas = false, waitingForSettings = false }: {
+	preview?: boolean; atlas?: boolean; waitingForSettings?: boolean;
+} = {}) {
+	const hosted = useHostedWallpaper(waitingForSettings, preview);
 	const config = useAppearance(),
 		{ setTheme } = useTheme(),
 		mode = config.features.dark.mode;
@@ -35,7 +38,7 @@ export function NativeEffects({ preview = false, atlas = false }: { preview?: bo
 			<NativeFont />
 			{!preview && (
 				<>
-					<NativeBackground />
+					{!hosted && <NativeBackground />}
 					{!atlas && <><NativeFooterIP /><NativeVisitorIP /></>}
 					<NativeParticleEffects atlas={atlas} />
 					{!atlas && <NativeMascot />}

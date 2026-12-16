@@ -39,7 +39,7 @@ export function BackgroundMedia({ media, source, load = defaultBackgroundLoad, o
 		if (requested.current !== id || visible.current === id) return;
 		visible.current = id;
 		const load = {...latestLoad.current};
-		const immediate = alreadyVisible || load.effect === "none" || load.duration === 0;
+		const immediate = document.hidden || alreadyVisible || load.effect === "none" || load.duration === 0;
 		setLayers((previous) => previous
 			.filter(layer => !immediate || layer.id === id)
 			.map(layer => layer.id === id
@@ -192,9 +192,17 @@ function MediaLayer({
 	}, [asVideo, layer.id, onReady, onFailure, continued]);
 	useEffect(() => {
 		if (layer.phase !== "revealing") return;
-		// Retire the old layer even if a hidden tab suppresses animation events.
-		const timer = window.setTimeout(() => onSettled(layer.id), layer.load.duration * 1000 + 300);
-		return () => window.clearTimeout(timer);
+		// Finish an interrupted reveal before its mask can replay on resume.
+		const finish = () => onSettled(layer.id);
+		const onVisibility = () => { if (document.hidden) finish(); };
+		const timer = window.setTimeout(finish, layer.load.duration * 1000 + 300);
+		document.addEventListener("visibilitychange", onVisibility);
+		window.addEventListener("pagehide", finish);
+		return () => {
+			window.clearTimeout(timer);
+			document.removeEventListener("visibilitychange", onVisibility);
+			window.removeEventListener("pagehide", finish);
+		};
 	}, [layer.id, layer.phase, layer.load.duration, onSettled]);
 	const toggleSound = useCallback(async () => {
 		const target = video.current;
