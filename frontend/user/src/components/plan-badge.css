@@ -1,4 +1,4 @@
-:has(> .plan-badge-text) {
+:is([data-plan-info] > p, [data-server-link-tags] > a, [data-other-carrier]) {
 	position: relative;
 	overflow: clip;
 }

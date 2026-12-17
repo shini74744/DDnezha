@@ -11,33 +11,48 @@ export function cn(...inputs: ClassValue[]) {
 	return twMerge(clsx(inputs));
 }
 
-export function formatNezhaInfo(now: number, serverInfo: NezhaServer) {
-	const lastActiveTime = serverInfo.last_active.startsWith("000")
-		? 0
-		: parseISOTimestamp(serverInfo.last_active);
+// The list never displays formatted dates, load averages or host details.
+export function formatCardInfo(now: number, serverInfo: NezhaServer) {
+	return cardMetrics(now, serverInfo, lastActiveMillis(serverInfo));
+}
+
+function lastActiveMillis(serverInfo: NezhaServer) {
+	return serverInfo.last_active.startsWith("000") ? 0 : parseISOTimestamp(serverInfo.last_active);
+}
+
+function cardMetrics(now: number, serverInfo: NezhaServer, lastActiveTime: number) {
 	return {
-		...serverInfo,
+		name: serverInfo.name,
 		cpu: serverInfo.state.cpu || 0,
-		gpu: serverInfo.state.gpu || [],
-		process: serverInfo.state.process_count || 0,
 		up: (serverInfo.state.net_out_speed ?? 0) / 1024 / 1024,
 		down: (serverInfo.state.net_in_speed ?? 0) / 1024 / 1024,
-		last_active_time_string: lastActiveTime
-			? dayjs(lastActiveTime).format("YYYY-MM-DD HH:mm:ss")
-			: "",
 		online: now - lastActiveTime <= 30000,
 		uptime: serverInfo.state.uptime || 0,
-		version: serverInfo.host.version || null,
-		tcp: serverInfo.state.tcp_conn_count || 0,
-		udp: serverInfo.state.udp_conn_count || 0,
 		mem: (serverInfo.state.mem_used / serverInfo.host.mem_total) * 100 || 0,
-		swap: (serverInfo.state.swap_used / serverInfo.host.swap_total) * 100 || 0,
-		disk: (serverInfo.state.disk_used / serverInfo.host.disk_total) * 100 || 0,
 		stg: (serverInfo.state.disk_used / serverInfo.host.disk_total) * 100 || 0,
 		country_code: serverInfo.country_code,
 		platform: serverInfo.host.platform || "",
 		net_out_transfer: serverInfo.state.net_out_transfer ?? 0,
 		net_in_transfer: serverInfo.state.net_in_transfer ?? 0,
+		public_note: serverInfo.public_note || "",
+	};
+}
+
+export function formatNezhaInfo(now: number, serverInfo: NezhaServer) {
+	const lastActiveTime = lastActiveMillis(serverInfo);
+	return {
+		...serverInfo,
+		...cardMetrics(now, serverInfo, lastActiveTime),
+		gpu: serverInfo.state.gpu || [],
+		process: serverInfo.state.process_count || 0,
+		last_active_time_string: lastActiveTime
+			? dayjs(lastActiveTime).format("YYYY-MM-DD HH:mm:ss")
+			: "",
+		version: serverInfo.host.version || null,
+		tcp: serverInfo.state.tcp_conn_count || 0,
+		udp: serverInfo.state.udp_conn_count || 0,
+		swap: (serverInfo.state.swap_used / serverInfo.host.swap_total) * 100 || 0,
+		disk: (serverInfo.state.disk_used / serverInfo.host.disk_total) * 100 || 0,
 		arch: serverInfo.host.arch || "",
 		mem_total: serverInfo.host.mem_total || 0,
 		swap_total: serverInfo.host.swap_total || 0,
@@ -52,8 +67,6 @@ export function formatNezhaInfo(now: number, serverInfo: NezhaServer) {
 		load_1: serverInfo.state.load_1?.toFixed(2) || 0.0,
 		load_5: serverInfo.state.load_5?.toFixed(2) || 0.0,
 		load_15: serverInfo.state.load_15?.toFixed(2) || 0.0,
-		// The provider owns per-connection notes; an empty note must stay empty.
-		public_note: serverInfo.public_note || "",
 	};
 }
 

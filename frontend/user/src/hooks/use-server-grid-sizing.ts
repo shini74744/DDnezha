@@ -72,15 +72,29 @@ function trackGridGlass(grid: HTMLElement) {
 			grid.setAttribute("data-grid-glass", "");
 		}
 	});
-	const observe = () => {
-		// A reorder can change the cutouts even if total height is unchanged.
-		sizes.disconnect();
-		sizes.observe(grid);
-		for (const card of grid.children) sizes.observe(card, {box: "border-box"});
+	const observed = new Set<Element>();
+	const observe = (card: Element) => {
+		if (observed.has(card)) return;
+		observed.add(card);
+		sizes.observe(card, {box: "border-box"});
 	};
-	const children = new MutationObserver(observe);
+	const children = new MutationObserver(records => {
+		for (const change of records) {
+			for (const node of change.removedNodes) {
+				if (node instanceof Element && node.parentElement !== grid && observed.delete(node)) sizes.unobserve(node);
+			}
+			for (const node of change.addedNodes) {
+				if (node instanceof Element && node.parentElement === grid) observe(node);
+			}
+		}
+		// Moving existing cards keeps their size observations. Request one
+		// outline update even if the total grid height stayed the same.
+		sizes.unobserve(grid);
+		sizes.observe(grid);
+	});
 	children.observe(grid, {childList: true});
-	observe();
+	sizes.observe(grid);
+	for (const card of grid.children) observe(card);
 	return () => { children.disconnect(); sizes.disconnect(); clear(); };
 }
 

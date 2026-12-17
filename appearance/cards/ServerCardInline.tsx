@@ -12,7 +12,7 @@ import {
 	MageMicrosoftWindows,
 } from "@/lib/logo-class";
 import { saveMainPageScrollPosition } from "@/lib/navigation";
-import { cn, formatNezhaInfo, parsePublicNote } from "@/lib/utils";
+import { cn, formatCardInfo, parsePublicNote } from "@/lib/utils";
 import type { NezhaServer } from "@/types/nezha-api";
 import { useBillingInfo } from "../../frontend/user/src/components/billingInfo";
 import ServerIdentity from "../../frontend/user/src/components/ServerIdentity";
@@ -46,7 +46,7 @@ function ServerCardInline({
 		net_in_transfer,
 		net_out_transfer,
 		public_note,
-	} = formatNezhaInfo(now, networkServer);
+	} = formatCardInfo(now, networkServer);
 
 	const cardClick = () => {
 		onOpen(serverInfo.id);

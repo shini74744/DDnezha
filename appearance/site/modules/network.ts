@@ -62,10 +62,10 @@ export function network(
 		scope.clearTimeout(timeout);
 		timeout = 0;
 	};
-	const draw = () => {
+	const draw = (time: number) => {
 		frame = 0;
 		if (disposed || document.hidden || !scene) return;
-		scene.frame();
+		scene.frame(time);
 		frame = scope.requestAnimationFrame(draw);
 	};
 	const fallback = () => {
@@ -117,6 +117,19 @@ export function network(
 		if (event.relatedTarget === null) leave();
 	}) as EventListener);
 	scope.listen(window, "blur", leave);
+	let scrollTimer = 0;
+	const setScrolling = (active: boolean) => {
+		if (scene) scene.scrolling = active;
+		else post({ type: "scrolling", active });
+	};
+	scope.listen(window, "scroll", () => {
+		if (!scrollTimer) setScrolling(true);
+		else scope.clearTimeout(scrollTimer);
+		scrollTimer = scope.setTimeout(() => {
+			scrollTimer = 0;
+			setScrolling(false);
+		}, 120);
+	}, { passive: true });
 	scope.listen(window, "resize", () => {
 		const d = dimensions();
 		if (scene) scene.resize(d.width, d.height, d.dpr);

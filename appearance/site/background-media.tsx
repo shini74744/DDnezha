@@ -77,6 +77,10 @@ export function BackgroundMedia({ media, source, load = defaultBackgroundLoad, o
 	);
 }
 
+// A document-wide :has(.nz-media) made card and particle mutations
+// invalidate unrelated labels. Keep the marker across overlapping layers.
+let mountedMedia = 0;
+
 function MediaLayer({
 	layer,
 	active,
@@ -96,6 +100,12 @@ function MediaLayer({
 	const image = useRef<HTMLImageElement>(null),
 		video = useRef<HTMLVideoElement>(null);
 	const host = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		if (++mountedMedia === 1) document.documentElement.setAttribute("data-nz-media", "");
+		return () => {
+			if (--mountedMedia === 0) document.documentElement.removeAttribute("data-nz-media");
+		};
+	}, []);
 	const [entryElement] = useState(() => {
 		const entry = entryWallpaper(layer.source);
 		return entry?.element.getAttribute("src") === layer.media.src ? entry.element : undefined;

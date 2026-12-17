@@ -70,6 +70,17 @@ it("keeps only the decoded wallpaper during a viewer change and respects disabli
 	expect(view.container.querySelector(".nz-media")).toBeNull();
 });
 
+it("keeps readable card colors until the last wallpaper unmounts", () => {
+	const root = document.documentElement;
+	const first = render(ui(img("one")));
+	const second = render(ui(movie));
+	expect(root).toHaveAttribute("data-nz-media");
+	first.unmount();
+	expect(root).toHaveAttribute("data-nz-media");
+	second.unmount();
+	expect(root).not.toHaveAttribute("data-nz-media");
+});
+
 it("settles a partially revealed background across pagehide and pageshow", async () => {
 	const view = render(ui(img("page")));
 	const image = view.container.querySelector("img")!;

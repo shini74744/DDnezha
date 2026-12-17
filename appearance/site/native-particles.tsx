@@ -4,7 +4,6 @@ import type { Feature } from "./config";
 import { useAppearance } from "./context";
 import { isTouchDevice, useMedia, usePastScrollThreshold } from "./native-hooks";
 import { FeatureScope } from "./scope";
-import { collectSnow } from "./settled-snow";
 
 export function NativeCanvas({
 	kind,
@@ -195,17 +194,18 @@ function ClassicSnow({ count, interval }: { count: number; interval: number }) {
 		if (count <= 0) return;
 		let number = 0;
 		const timer = setInterval(() => {
+			// Spread even the first few flakes across the middle, near and far planes.
+			const depth = (((number + 1) % 3) + Math.random()) / 3;
 			const flake: Particle = {
 				id: number++,
 				className: "snowflake",
 				expires: Infinity,
 				text: ["✼", "✽", "❄"][Math.floor(Math.random() * 3)],
 				style: {
-					left: `${Math.random() * 100}%`,
-					animationDuration: `${4 + Math.random() * 4}s`,
-					fontSize: 10 + Math.random() * 20,
-					opacity: 0.5 + Math.random() * 0.5,
-				},
+					...snowMotion(depth),
+					"--snow-scale": (10 + 20 * depth ** 1.5) / 30,
+					"--snow-alpha": 0.34 + depth * 0.6,
+				} as CSSProperties,
 			};
 			setFlakes((old) => [...old, flake]);
 			if (number >= count) clearInterval(timer);
@@ -223,18 +223,10 @@ function ClassicSnow({ count, interval }: { count: number; interval: number }) {
 	);
 }
 
-// The middle distance is in focus. Large flakes close to the viewer
-// use the last two, progressively softer cells of the sprite sheet.
-function makeFlake() {
-	const depth = Math.random();
-	const size = 5 + 20 * depth ** 2;
-	const cell = depth > 0.93 ? 5 : depth > 0.8 ? 4 : Math.floor(Math.random() * 4);
+function snowMotion(depth: number) {
 	const direction = Math.random() < 0.5 ? -1 : 1;
 	return {
 		left: `${Math.random() * 100}%`,
-		"--snow-cell": `${cell * 20}%`,
-		"--snow-scale": size / 48,
-		"--snow-alpha": cell === 5 ? 0.54 : 0.54 + depth * 0.42,
 		"--snow-time": `${10.5 - depth * 7.9 + Math.random() * 1.45}s`,
 		"--snow-wind": `${18 + depth * 43 + Math.random() * 24}px`,
 		"--snow-sway": `${direction * (4 + depth * 17 + Math.random() * 6)}px`,
@@ -242,6 +234,20 @@ function makeFlake() {
 		"--snow-spin": `${direction * (30 + Math.random() * 64)}deg`,
 		"--snow-tilt": `${direction * (28 + Math.random() * 38)}deg`,
 		"--snow-roll": `${1.6 + Math.random() * 2.9}s`,
+	};
+}
+
+// The middle distance is in focus. Large flakes close to the viewer
+// use the last two, progressively softer cells of the sprite sheet.
+function makeFlake() {
+	const depth = Math.random();
+	const size = 5 + 20 * depth ** 2;
+	const cell = depth > 0.93 ? 5 : depth > 0.8 ? 4 : Math.floor(Math.random() * 4);
+	return {
+		...snowMotion(depth),
+		"--snow-cell": `${cell * 20}%`,
+		"--snow-scale": size / 48,
+		"--snow-alpha": cell === 5 ? 0.54 : 0.54 + depth * 0.42,
 	} as CSSProperties;
 }
 
@@ -257,18 +263,15 @@ const Snowflake = memo(function Snowflake({ delay }: { delay: number }) {
 
 function Snow({ config }: { config: Feature }) {
 	const mobile = useMedia("(max-width:768px)");
-	const accumulate = mobile ? (config.mobileAccumulation ?? true) : config.desktopAccumulation;
-	return accumulate
+	// Keep the saved per-device keys. They now select the falling sprite style only.
+	const natural = mobile ? (config.mobileAccumulation ?? true) : config.desktopAccumulation;
+	return natural
 		? <WeatherSnow config={config} mobile={mobile} />
 		: <ClassicSnow count={mobile ? config.mobileCount : config.count} interval={config.interval} />;
 }
 
 function WeatherSnow({ config, mobile }: { config: Feature; mobile: boolean }) {
 	const count = mobile ? config.mobileCount : config.count;
-	const layer = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		if (layer.current && count > 0) return collectSnow(layer.current);
-	}, [count, config.interval]);
 	const [paused, setPaused] = useState(() => document.hidden);
 	useEffect(() => {
 		const update = () => setPaused(document.hidden);
@@ -278,7 +281,6 @@ function WeatherSnow({ config, mobile }: { config: Feature; mobile: boolean }) {
 	return (
 		<div
 			className="nz-native-particles"
-			ref={layer}
 			data-native-snow="weather"
 			style={
 				{

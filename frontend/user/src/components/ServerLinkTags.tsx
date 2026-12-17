@@ -1,7 +1,8 @@
+import { memo } from "react";
 import { safeLink, validLinkTags } from "../../../shared/link-tags";
 import { carrierColorStyle } from "../../../shared/carrier-colors";
 import PlanBadgeContents from "./PlanBadgeContents";
-export default function ServerLinkTags({ tags }: { tags: unknown }) {
+function ServerLinkTags({ tags }: { tags: unknown }) {
 	const links = validLinkTags(tags);
 	if (!links.length) return null;
 	return (
@@ -25,3 +26,5 @@ export default function ServerLinkTags({ tags }: { tags: unknown }) {
 		</div>
 	);
 }
+
+export default memo(ServerLinkTags);

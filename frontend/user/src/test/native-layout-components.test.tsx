@@ -20,7 +20,6 @@ import {
 	visitorText,
 } from "@appearance/site/native-visitor-ip";
 import { NativeParticleEffects } from "@appearance/site/native-particles";
-import { deposit, snowRows } from "@appearance/site/settled-snow";
 import {
 	NativeProtection,
 	NativeFont,
@@ -317,7 +316,31 @@ describe("native layout and lifecycle", () => {
 		v.unmount();
 		expect(vi.getTimerCount()).toBe(0);
 	});
-	it("keeps classic flakes above 768px until desktop accumulation is selected", async () => {
+	it("gives classic flakes depth without changing their cadence or adding snow caps", async () => {
+		const c = config(["snow"]);
+		Object.assign(c.features.snow, { count: 3, interval: 200, desktopAccumulation: false });
+		const v = mount(c, <NativeParticleEffects />);
+		vi.spyOn(Math, "random").mockReturnValue(0.5);
+		const layer = v.container.querySelector('[data-native-snow="classic"]')!;
+		await advance(199);
+		expect(layer.children).toHaveLength(0);
+		await advance(1);
+		expect(layer.children).toHaveLength(1);
+		await advance(500);
+		const flakes = Array.from(layer.querySelectorAll<HTMLElement>(".snowflake"));
+		expect(flakes).toHaveLength(3);
+		const read = (el: HTMLElement, key: string) => parseFloat(el.style.getPropertyValue("--snow-" + key));
+		flakes.sort((a, b) => read(a, "scale") - read(b, "scale"));
+		for (const [far, near] of [[flakes[0], flakes[1]], [flakes[1], flakes[2]]]) {
+			expect(read(far, "scale")).toBeLessThan(read(near, "scale"));
+			expect(read(far, "alpha")).toBeLessThan(read(near, "alpha"));
+			expect(read(far, "time")).toBeGreaterThan(read(near, "time"));
+			expect(read(far, "wind")).toBeLessThan(read(near, "wind"));
+		}
+		expect(v.container.querySelector("[data-snow-cap]")).toBeNull();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("keeps classic flakes above 768px until the desktop snow style changes", async () => {
 		width = 769;
 		const match = window.matchMedia;
 		vi.stubGlobal("matchMedia", (q: string) => ({
@@ -372,44 +395,19 @@ describe("native layout and lifecycle", () => {
 			Reflect.deleteProperty(navigator, "maxTouchPoints");
 		}
 	});
-	it("limits snow to the first two layout rows and reduces the lower drift", () => {
-		let columns = 4;
-		const makeGrid = () => {
-			const grid = document.createElement("section");
-			for (let i = 0; i < 4; i++) {
-				const card = document.createElement("div");
-				card.setAttribute("data-ui-card", "");
-				Object.defineProperties(card, {
-					offsetWidth: { value: 180 },
-					offsetTop: { get: () => Math.floor(i / columns) * 100 },
-				});
-				grid.append(card);
-			}
-			return grid;
-		};
-		const grid = makeGrid(), stats = makeGrid();
-		expect([...snowRows(grid, stats).values()]).toEqual([1, 1, 1, 1, 0.6, 0.6, 0.6, 0.6]);
-		expect([...snowRows(grid, null).values()]).toEqual([1, 1, 1, 1]);
-		columns = 2;
-		vi.stubGlobal("scrollY", 500);
-		const wrapped = snowRows(grid, stats);
-		expect([...wrapped.values()]).toEqual([1, 1, 0.6, 0.6]);
-		expect([...wrapped.keys()].every((node) => node.parentElement === grid)).toBe(true);
-		columns = 1;
-		expect([...snowRows(grid, stats).values()]).toEqual([1, 0.6]);
-	});
-	it("builds small local drifts from repeated impacts without overflowing the card", () => {
-		const snow = new Float32Array(160);
-		deposit(snow, 55, 7, 2);
-		expect(snow[55]).toBe(2);
-		expect(snow[54]).toBeLessThan(snow[55]);
-		expect(snow[63]).toBe(0);
-		for (let i = 0; i < 200; i++) deposit(snow, 55, 7, 2);
-		expect(snow[55]).toBeGreaterThan(2);
-		expect(Math.max(...snow)).toBeLessThanOrEqual(8);
-		deposit(snow, 0.4, 8, 2);
-		expect(snow[0]).toBeGreaterThan(0);
-		expect(snow[159]).toBe(0);
+	it.each([390, 1366])("keeps the old snow preference airborne without tracking cards at %ipx", async (viewport) => {
+		width = viewport;
+		const c = config(["snow"]);
+		Object.assign(c.features.snow, { desktopAccumulation: true, mobileAccumulation: true, interval: 100 });
+		const frame = vi.spyOn(window, "requestAnimationFrame");
+		const v = mount(c, <>
+			<div className="server-overview"><div data-ui-card /></div>
+			<NativeParticleEffects />
+		</>);
+		await advance(3000);
+		expect(v.container.querySelector('[data-native-snow="weather"] .snowflake')).toBeInTheDocument();
+		expect(v.container.querySelector("[data-snow-cap], [data-landed]")).toBeNull();
+		expect(frame).not.toHaveBeenCalled();
 	});
 	it("staggers real snow particles without a React timer and pauses hidden tabs", () => {
 		const c = config(["snow"]);

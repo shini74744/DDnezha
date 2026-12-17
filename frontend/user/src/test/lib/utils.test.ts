@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	fetcher,
+	formatCardInfo,
 	formatNezhaInfo,
 	formatRelativeTime,
 	formatTime,
@@ -50,6 +51,19 @@ const serverFixture: NezhaServer = {
 		gpu: [],
 	},
 };
+
+it.each([0, 30000, 30001])("keeps card metrics identical to details at %i ms", age => {
+	const now = Date.parse(serverFixture.last_active) + age;
+	const card = formatCardInfo(now, serverFixture);
+	expect(formatNezhaInfo(now, serverFixture)).toMatchObject(card);
+	expect(card.online).toBe(age <= 30000);
+	expect(card.name).toBe(serverFixture.name);
+	expect(card.mem).toBe(25);
+	expect(card.stg).toBe(25);
+	expect(card.up).toBe(2);
+	expect(card.down).toBe(1);
+	expect(card).not.toHaveProperty("boot_time_string");
+});
 
 describe("date and billing helpers", () => {
 	beforeEach(() => {

@@ -30,12 +30,15 @@ export function useGlassShine() {
 		frame.current = requestAnimationFrame(() => {
 			frame.current = 0;
 			if (target.current !== node || !media.current?.matches) return;
+			// These coordinates only affect the highlight, never card text or metrics.
+			const sheen = node.querySelector<HTMLElement>(":scope > .server-glass-sheen");
+			if (!sheen) return;
 			const rect = node.getBoundingClientRect();
-			node.style.setProperty(
+			sheen.style.setProperty(
 				"--glass-x",
 				`${Math.max(0, Math.min(rect.width, position.current.x - rect.left))}px`,
 			);
-			node.style.setProperty(
+			sheen.style.setProperty(
 				"--glass-y",
 				`${Math.max(0, Math.min(rect.height, position.current.y - rect.top))}px`,
 			);

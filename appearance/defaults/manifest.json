@@ -1147,7 +1147,7 @@
   {
     "key": "snow",
     "title": "雪花",
-    "description": "经典飘雪或卡片积雪，页面宽度不超过 768px 时使用手机端设置",
+    "description": "可分别选择经典或飘雪，页面宽度不超过 768px 时使用手机端设置",
     "defaults": {
       "enabled": true,
       "desktopAccumulation": false,

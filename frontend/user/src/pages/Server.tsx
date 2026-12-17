@@ -171,18 +171,6 @@ const ServerRows = memo(function ServerRows({now, servers, Card}: RowProps) {
 	if (next.active) return previous.active && previous.now === next.now && previous.servers === next.servers && previous.Card === next.Card;
 	return previous.Card === next.Card && sameCardInventory(previous, next);
 });
-// Only offscreen cards need an intrinsic size hint during reordering. Changing
-// paint containment on a visible glass card can rerasterize its text twice.
-function markDistantSortCards(grid: HTMLElement) {
-	if (!grid.hasAttribute("data-size-cards")) return;
-	const margin = window.innerHeight;
-	const cards = Array.from(grid.children).filter((child): child is HTMLElement => child instanceof HTMLElement && child.hasAttribute("data-server-card"));
-	const distant = cards.map(card => {
-		const bounds = card.getBoundingClientRect();
-		return bounds.bottom < -margin || bounds.top > window.innerHeight + margin;
-	});
-	cards.forEach((card, i) => card.toggleAttribute("data-sort-distant", distant[i]));
-}
 export default function Servers({
  backendError, presentation, afterContent,
 }: {
@@ -360,36 +348,14 @@ export default function Servers({
 			safeSessionStorage.setItem(preference("selectedGroup"), "All");
 		}
 	}, [groupData?.success, groupTabs, currentGroup, preference]);
-	const {
-		down,
-		downSpeed,
-		filteredServers,
-		resources,
-		offlineServers,
-		onlineServers,
-		totalServers,
-		up,
-		upSpeed,
-	} = useMemo(() => {
+	// The totals depend on the selected group and live sample, never on how
+	// that group's cards are filtered or ordered.
+	const { overview, groupFilteredServers } = useMemo(() => {
 		const resources: ResourceTotals = {
 			tcp: 0, udp: 0, reporters: [], cpuSum: 0, samples: 0, cpuBands: { low: 0, medium: 0, high: 0 },
 			memUsed: 0, memTotal: 0, diskUsed: 0, diskTotal: 0,
 			swapUsed: 0, swapTotal: 0, swapHosts: 0, readSpeed: 0, writeSpeed: 0, ioHosts: 0,
 		};
-		if (!nezhaWsData) {
-			return {
-				resources,
-				down: 0,
-				downSpeed: 0,
-				filteredServers: EMPTY_SERVER_LIST,
-				offlineServers: 0,
-				onlineServers: 0,
-				totalServers: 0,
-				up: 0,
-				upSpeed: 0,
-			};
-		}
-
 		const currentGroupServerIds = groupServerIdSets.get(currentGroup);
 		const groupFilteredServers: PreparedServer[] = [];
 		const overview = {
@@ -402,6 +368,7 @@ export default function Servers({
 			upSpeed: 0,
 		};
 
+		if (!nezhaWsData) return { overview, groupFilteredServers };
 		for (const server of nezhaWsData.servers) {
 			if (currentGroup !== "All" && !currentGroupServerIds?.has(server.id)) {
 				continue;
@@ -457,6 +424,12 @@ export default function Servers({
 
 		// A display-order change is still the same set of reporting machines.
 		resources.reporters.sort((a, b) => a - b);
+		return { overview, groupFilteredServers };
+	}, [currentGroup, groupServerIdSets, nezhaWsData]);
+	const { down, downSpeed, resources, offlineServers, onlineServers, up, upSpeed } = overview;
+	const totalServers = groupFilteredServers.length;
+	const filteredServers = useMemo(() => {
+		if (!groupFilteredServers.length) return EMPTY_SERVER_LIST;
 		const statusFilteredServers =
 			status === "all" && !cpuBand
 				? groupFilteredServers
@@ -477,11 +450,7 @@ export default function Servers({
 				}
 			}
 
-			return {
-				...overview,
-				filteredServers: [...onlineServers, ...offlineServers],
-				totalServers: groupFilteredServers.length,
-			};
+			return [...onlineServers, ...offlineServers];
 		}
 
 		const sortedServers = [...statusFilteredServers].sort((a, b) => {
@@ -574,46 +543,30 @@ export default function Servers({
 			return sortOrder === "asc" ? comparison : -comparison;
 		});
 
-		return {
-			...overview,
-			filteredServers: sortedServers.map((item) => item.server),
-			totalServers: groupFilteredServers.length,
-		};
-	}, [
-		currentGroup,
-		groupServerIdSets,
-		nezhaWsData,
-		cpuBand,
-		sortOrder,
-		sortType,
-		status,
-	]);
+		return sortedServers.map((item) => item.server);
+	}, [groupFilteredServers, cpuBand, sortOrder, sortType, status]);
 
 	const sizeCards = import.meta.env.VITE_THEME_VARIANT !== "paper" && !presentation && inline !== "1" && filteredServers.length >= 20;
 	const background = useFeature("background");
 	const serverGrid = useServerGridSizing(sizeCards, background.enabled);
-	const finishSort = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const finishSort = useRef<(() => void) | undefined>(undefined);
 	const prepareSort = useCallback((open: boolean) => {
-		clearTimeout(finishSort.current);
 		const grid = serverGrid.current;
-		if (!grid) return;
-		if (window.matchMedia("(max-width: 767px)").matches) {
-			if (grid.hasAttribute("data-changing-order")) grid.removeAttribute("data-changing-order");
-			return;
-		}
-		if (open) {
-			markDistantSortCards(grid);
-			grid.setAttribute("data-changing-order", "");
-		} else {
-			finishSort.current = setTimeout(() => grid.removeAttribute("data-changing-order"), 200);
-		}
-	}, [serverGrid]);
-	// Reclassify the new order before paint, including a card moved into view
-	// from the very end of the list.
-	useLayoutEffect(() => {
-		const grid = serverGrid.current;
-		if (grid?.hasAttribute("data-changing-order")) markDistantSortCards(grid);
-	}, [filteredServers, serverGrid]);
+		if (!grid || !sizeCards) return;
+		// Keep the normal, fully painted grid while scrolling. The menu is a
+		// short opportunity to skip distant, measured content during a reorder.
+		finishSort.current?.();
+		grid.toggleAttribute("data-changing-order", true);
+		const restore = () => {
+			window.clearTimeout(timer);
+			window.removeEventListener("scroll", restore);
+			grid.removeAttribute("data-changing-order");
+			finishSort.current = undefined;
+		};
+		const timer = open ? undefined : window.setTimeout(restore, 200);
+		window.addEventListener("scroll", restore, { passive: true, once: true });
+		finishSort.current = restore;
+	}, [serverGrid, sizeCards]);
 	// A live CPU, traffic or connection sample can reorder the same keyed cards
 	// again without changing the selected menu item. Align their logos in that commit.
 	const lastSort = useRef({ sortType, sortOrder, servers: filteredServers });
@@ -641,7 +594,7 @@ export default function Servers({
 		}
 		return () => {
 			clearTimeout(settled);
-			clearTimeout(finishSort.current);
+			finishSort.current?.();
 			if (homeActive) grid.setAttribute("data-returning", "");
 		};
 	}, [homeActive, sizeCards, serverGrid]);
@@ -687,7 +640,7 @@ export default function Servers({
 				hidden={!hasServers}
 				className={cn("flex mt-6 items-center justify-between gap-2 server-overview-controls",{"nz-controls-with-sponsor":sponsorFeature.enabled&&sponsorFeature.desktop})}
 			>
-				<section className="flex items-center gap-2 w-full overflow-hidden">
+				<section data-overview-buttons className="flex items-center gap-2 w-full overflow-hidden">
 					<button data-overview-view-control aria-pressed={showMap === "1"}
 						onClick={() => {
 							setShowMap(showMap === "0" ? "1" : "0");

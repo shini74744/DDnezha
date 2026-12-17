@@ -16,6 +16,8 @@ const cellKey = (x: number, y: number) => x * 65536 + y;
 export class NetworkScene {
 	readonly points: NetworkPoint[] = [];
 	pointer: NetworkPointer = null;
+	scrolling = false;
+	private lastPaint = -Infinity;
 	private grid = new Map<number, number[]>();
 	private buckets: number[][] = [];
 	private candidates: number[] = [];
@@ -40,15 +42,22 @@ export class NetworkScene {
 		this.ctx.canvas.width = width * dpr;
 		this.ctx.canvas.height = height * dpr;
 		this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+		this.lastPaint = -Infinity;
 	}
-	frame() {
+	frame(time = performance.now()) {
 		const { ctx, points, width, height, candidates, grid } = this;
-		ctx.clearRect(0, 0, width, height);
-		grid.clear();
+		// Keep motion and cursor attraction at full cadence. Only skip drawing
+		// intermediate full-screen canvases while the document is moving.
+		const paint = !this.scrolling || time - this.lastPaint >= 32;
+		if (paint) {
+			this.lastPaint = time;
+			ctx.clearRect(0, 0, width, height);
+			grid.clear();
+		}
 		let bucketCount = 0,
 			checks = 0,
 			lines = 0;
-		for (let i = 0; i < points.length; i++) {
+		for (let i = 0; paint && i < points.length; i++) {
 			const p = points[i],
 				key = cellKey(Math.floor(p.x / cellSize), Math.floor(p.y / cellSize));
 			let bucket = grid.get(key);
@@ -83,11 +92,11 @@ export class NetworkScene {
 			p.y += p.vy;
 			if (p.x > width || p.x < 0) p.vx *= -1;
 			if (p.y > height || p.y < 0) p.vy *= -1;
-			ctx.fillRect(p.x - 0.5, p.y - 0.5, 1, 1);
+			if (paint) ctx.fillRect(p.x - 0.5, p.y - 0.5, 1, 1);
 			const cx = Math.floor(p.x / cellSize),
 				cy = Math.floor(p.y / cellSize);
 			candidates.length = 0;
-			for (let dx = -1; dx <= 1; dx++)
+			for (let dx = -1; paint && dx <= 1; dx++)
 				for (let dy = -1; dy <= 1; dy++) {
 					const bucket = grid.get(cellKey(cx + dx, cy + dy));
 					if (bucket) for (const j of bucket) if (j > i) candidates.push(j);
@@ -113,7 +122,7 @@ export class NetworkScene {
 						p.x -= dx * 0.03;
 						p.y -= dy * 0.03;
 					}
-					draw(p, x, y, squared, pointerLimit);
+					if (paint) draw(p, x, y, squared, pointerLimit);
 				}
 			}
 		}
@@ -134,4 +143,5 @@ export type NetworkWorkerMessage =
 	  }
 	| { type: "resize"; width: number; height: number; dpr: number }
 	| { type: "pointer"; pointer: NetworkPointer }
+	| { type: "scrolling"; active: boolean }
 	| { type: "visibility"; visible: boolean };

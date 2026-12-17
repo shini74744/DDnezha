@@ -2,8 +2,8 @@
 html:not(.dark) .nz-media::after {
  content:""; position:absolute; inset:0; background:rgba(255,255,255,.35); pointer-events:none;
 }
-html:not(.dark):has(.nz-media) .bg-card {color:#0f172a;text-shadow:none}
-html:not(.dark):has(.nz-media) .bg-card .text-muted-foreground {color:#253246}
+html:not(.dark)[data-nz-media] .bg-card {color:#0f172a;text-shadow:none}
+html:not(.dark)[data-nz-media] .bg-card .text-muted-foreground {color:#253246}
 html:not(.dark) :is(.nz-name-online,.nz-name-offline) {font-weight:600;text-shadow:none}
 /* Use the live hue/alpha from NativeName; never replace the animation with a fixed color. */
 html:not(.dark) :is(.nz-name-online,.nz-name-offline) {color:var(--nz-name-light-color)!important}

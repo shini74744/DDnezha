@@ -1,9 +1,19 @@
 @media screen {
-	.server-card-list[data-size-cards][data-changing-order] > [data-server-card][data-card-sized][data-sort-distant] {
+	/* Limit repainting to the changed card, retaining its shadow and focus
+	   outline. Keep every card painted even during fast scrolls. */
+	@supports (overflow-clip-margin: 16px) {
+		.server-card-list[data-size-cards][data-grid-glass] > [data-server-card].bg-card {
+			contain: layout paint;
+			overflow-clip-margin: 16px;
+		}
+	}
+	/* Reuse the progress bar observer's viewport buffer. During a sort only,
+	   let the browser skip already measured cards beyond that buffer. */
+	.server-card-list[data-size-cards][data-changing-order] > [data-server-card][data-card-sized][data-progress-offscreen] {
 		content-visibility: auto;
 		contain-intrinsic-block-size: var(--server-card-content-height);
 	}
-	.server-card-list[data-size-cards][data-changing-order] > [data-card-sized]:is(:hover, :focus-within) {
+	.server-card-list[data-size-cards][data-changing-order] > [data-server-card][data-card-sized]:is(:hover, :focus-within) {
 		content-visibility: visible;
 	}
 	.server-card-list[data-size-cards] > [data-server-card][data-measuring-card] {

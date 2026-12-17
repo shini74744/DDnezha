@@ -65,7 +65,7 @@ vi.mock("@/components/ServerOverview", () => ({
 
 vi.mock("@appearance/cards/ServerCard", () => ({
 	default: ({ serverInfo }: { serverInfo: NezhaServer }) => (
-		<article data-testid="server-card">{serverInfo.name}</article>
+		<article data-testid="server-card" data-cpu={serverInfo.state.cpu}>{serverInfo.name}</article>
 	),
 }));
 
@@ -485,6 +485,55 @@ describe("Servers page", () => {
 		expect(screen.queryByText("alpha")).not.toBeInTheDocument();
 		expect(screen.getByText("beta")).toBeInTheDocument();
 		expect(sessionStorage.getItem("selectedGroup")).toBe("Edge");
+	});
+
+	it("reuses group totals across sorting and consumes the next sample without losing the sort", async () => {
+		const user = userEvent.setup();
+		const first = createServer({ id: 1, name: "alpha", state: { cpu: 5 } });
+		const second = createServer({ id: 2, name: "beta", state: { cpu: 75 } });
+		const readSpeed = vi.fn(() => 1200);
+		Object.defineProperty(first.state, "net_in_speed", { get: readSpeed });
+		const { container, updateWebsocket } = renderServerPage({
+			connected: true, lastData: websocketPayload([first, second]),
+		});
+		await screen.findByText("serverOverview.connections");
+		const cpu = container.querySelectorAll("[data-resource-overview] > [data-ui-card]")[1];
+		expect(cpu).toHaveTextContent("40.0%");
+		expect(readSpeed).toHaveBeenCalled();
+		readSpeed.mockClear();
+		await user.click(screen.getByRole("button", { name: "Sort metric" }));
+		await user.click(screen.getByRole("menuitemradio", { name: "sort.types.cpu" }));
+		expect(screen.getAllByTestId("server-card")[0]).toHaveTextContent("beta");
+		expect(readSpeed).not.toHaveBeenCalled();
+		updateWebsocket({ lastData: websocketPayload([
+			createServer({ id: 1, name: "alpha", state: { cpu: 95 } }), second,
+		]) });
+		expect(screen.getAllByTestId("server-card")[0]).toHaveTextContent("alpha");
+		expect(cpu).toHaveTextContent("85.0%");
+		await user.click(screen.getByTestId("group-Edge"));
+		expect(cpu).toHaveTextContent("75.0%");
+		expect(screen.getAllByTestId("server-card")).toHaveLength(1);
+	});
+
+	it("renders every live sample immediately during continuous scrolling, including removals", async () => {
+		const sample = (cpu: number, count = 30) => websocketPayload(Array.from({length:count}, (_, i) =>
+			createServer({ id: i + 1, name: `node-${i}`, state: {cpu} })));
+		const { updateWebsocket } = renderServerPage({ connected: true, lastData: sample(1) });
+		await screen.findByText("serverOverview.connections");
+		vi.useFakeTimers();
+		try {
+			for (const cpu of [2, 3, 4]) {
+				window.dispatchEvent(new Event("scroll"));
+				updateWebsocket({ lastData: sample(cpu) });
+				expect(screen.getByText("node-0")).toHaveAttribute("data-cpu", String(cpu));
+			}
+			window.dispatchEvent(new Event("scroll"));
+			updateWebsocket({ lastData: sample(5, 29) });
+			expect(screen.queryByText("node-29")).not.toBeInTheDocument();
+			expect(screen.getByText("node-0")).toHaveAttribute("data-cpu", "5");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("sorts server cards by selected metrics and direction", async () => {

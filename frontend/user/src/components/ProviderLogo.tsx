@@ -71,7 +71,9 @@ export function alignVisibleProviderLogos(grid: HTMLElement) {
 		const placements = placementsByElement.get(card);
 		if (!placements) continue;
 		const rect = card.getBoundingClientRect();
-		if (rect.height && rect.bottom >= 0 && rect.top <= viewportHeight) {
+		// Grid rows follow DOM order, so later logos are also below the fold.
+		if (rect.top > viewportHeight) break;
+		if (rect.height && rect.bottom >= 0) {
 			for (const read of placements) pendingPlacements.add(read);
 		}
 	}

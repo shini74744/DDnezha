@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @source "../../../appearance/admin/components/LogoChoicePicker.tsx";
+@source "../../../appearance/admin/components/snow-settings.tsx";
 @plugin "tailwindcss-animate";
 
 @custom-variant dark (&:is(.dark *));

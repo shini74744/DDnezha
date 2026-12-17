@@ -293,6 +293,40 @@ test("phone editors fit the viewport and support color picker and period deletio
     await page.screenshot({ path: "test-results/greeting-settings-mobile.png" })
 })
 
+test("snow styles show the selected choice for each device and persist after saving", async ({ page }) => {
+    const { updates } = await setup(page)
+    const openSnow = async () => {
+        await page.getByRole("button", { name: "动画与特效", exact: true }).click()
+        await page.getByRole("button", { name: "雪花", exact: true }).click()
+    }
+    const desktop = page.getByRole("group", { name: "电脑端", exact: true })
+    const mobile = page.getByRole("group", { name: "手机端", exact: true })
+    const selected = async (group: typeof desktop, name: string) => {
+        await expect(group.getByRole("radio", { name })).toBeChecked()
+        await expect(group.locator("input:checked + span svg")).toBeVisible()
+        await expect(group.locator("input:not(:checked) + span svg")).toHaveCount(0)
+        const colors = await group.locator("input + span").evaluateAll(elements =>
+            elements.map(el => getComputedStyle(el).backgroundColor),
+        )
+        expect(colors[0]).not.toBe(colors[1])
+    }
+    await openSnow()
+    await selected(desktop, "经典")
+    await selected(mobile, "飘雪")
+    await desktop.getByText("飘雪", { exact: true }).click()
+    await selected(desktop, "飘雪")
+    await selected(mobile, "飘雪")
+    await mobile.getByRole("radio", { name: "飘雪" }).press("ArrowLeft")
+    await selected(mobile, "经典")
+    await page.getByRole("button", { name: "保存美化设置", exact: true }).click()
+    await expect.poll(() => updates.length).toBe(1)
+    expect(updates[0].config.features.snow).toMatchObject({ desktopAccumulation: true, mobileAccumulation: false })
+    await page.reload()
+    await openSnow()
+    await selected(desktop, "飘雪")
+    await selected(mobile, "经典")
+})
+
 test("effects filter preserves independent switches and saved drafts", async ({ page }) => {
     const { updates } = await setup(page)
     const group = page.getByRole("button", { name: "动画与特效", exact: true })

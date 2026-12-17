@@ -8,10 +8,10 @@ const worker = globalThis as unknown as {
 let scene: NetworkScene | undefined,
 	visible = false,
 	frame = 0;
-const draw = () => {
+const draw = (time: number) => {
 	frame = 0;
 	if (!scene || !visible) return;
-	scene.frame();
+	scene.frame(time);
 	frame = worker.requestAnimationFrame(draw);
 };
 const setVisible = (next: boolean) => {
@@ -35,6 +35,7 @@ worker.onmessage = ({ data }) => {
 		} else if (data.type === "resize")
 			scene?.resize(data.width, data.height, data.dpr);
 		else if (data.type === "pointer" && scene) scene.pointer = data.pointer;
+		else if (data.type === "scrolling" && scene) scene.scrolling = data.active;
 		else if (data.type === "visibility") setVisible(data.visible);
 	} catch {
 		setVisible(false);

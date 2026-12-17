@@ -64,6 +64,25 @@ function reference(
 	});
 }
 describe("network appearance and neighbor search", () => {
+	it("keeps point positions and pointer forces in sync while reducing paint during scroll", () => {
+		const a = context(), b = context();
+		const moving = new NetworkScene(a.ctx, 640, 480, {count: 60, color: "12,34,56"}, seeded());
+		const normal = new NetworkScene(b.ctx, 640, 480, {count: 60, color: "12,34,56"}, seeded());
+		moving.scrolling = true;
+		for (const t of [0, 16, 33, 50, 66, 83, 99]) {
+			a.calls.length = b.calls.length = 0;
+			moving.pointer = normal.pointer = { x: 200 + t, y: 200 };
+			moving.frame(t);
+			normal.frame(t);
+			expect(moving.points).toEqual(normal.points);
+			expect(a.calls).toEqual([16, 50, 83].includes(t) ? [] : b.calls);
+		}
+		moving.scrolling = false;
+		a.calls.length = b.calls.length = 0;
+		moving.frame(104);
+		normal.frame(104);
+		expect(a.calls).toEqual(b.calls);
+	});
 	it("matches every legacy point, line, width, alpha and cursor attraction across frames", () => {
 		const a = context(),
 			b = context(),
