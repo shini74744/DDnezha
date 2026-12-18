@@ -21,11 +21,12 @@ import (
 )
 
 type dangerPolicy struct {
-	Enabled  bool     `json:"enabled"`
-	Method   string   `json:"method"`
-	Validity string   `json:"validity"`
-	Actions  []string `json:"actions"`
-	Revision string   `json:"revision"`
+	Enabled   bool     `json:"enabled"`
+	Method    string   `json:"method"`
+	Validity  string   `json:"validity"`
+	Actions   []string `json:"actions"`
+	Revision  string   `json:"revision"`
+	SSHChoice bool     `json:"ssh_security_configured"`
 }
 
 // #nosec G101 -- Dangerous action IDs map to public UI labels only.
@@ -33,11 +34,17 @@ var dangerLabels = map[string]string{
 	"ssh": "连接网页 SSH", "commands": "执行命令或更改任务", "delete": "删除服务器",
 	"agent": "更新或卸载 Agent", "token": "创建高权限 API 令牌", "password": "修改账号密码",
 	"totp": "更改身份验证器保护", "restore": "备份与恢复包", "credentials": "访问或更改 Agent 认证配置",
-	"policy": "修改危险操作二次验证",
+	"policy": "修改危险操作二次验证", "ssh_security": "SSH 安全",
+}
+
+const passwordAndTOTP = "password_totp"
+
+func (p dangerPolicy) needsTOTP() bool {
+	return p.Method == "totp" || p.Method == passwordAndTOTP
 }
 
 func (p dangerPolicy) valid() bool {
-	if p.Method != "password" && p.Method != "totp" || p.Validity != "once" && p.Validity != "10m" && p.Validity != "session" {
+	if p.Method != "password" && !p.needsTOTP() || p.Validity != "once" && p.Validity != "10m" && p.Validity != "session" {
 		return false
 	}
 	if p.Enabled && len(p.Actions) == 0 || len(p.Actions) > len(dangerLabels)-1 {
@@ -53,10 +60,18 @@ func (p dangerPolicy) valid() bool {
 func readDanger(u *model.User) (dangerPolicy, error) {
 	p := dangerPolicy{}
 	if u.DangerPolicy == "" {
-		return dangerPolicy{Method: "password", Validity: "once", Actions: []string{}}, nil
+		return dangerPolicy{Method: "password", Validity: "once", Actions: []string{"ssh_security"}, SSHChoice: true}, nil
 	}
 	if json.Unmarshal([]byte(u.DangerPolicy), &p) != nil || !p.valid() || p.Revision == "" {
 		return p, errors.New("无法读取二次验证策略")
+	}
+	// Legacy policies have no explicit SSH security choice. Never infer it
+	// from web terminal permissions, or re-enable a saved opt-out.
+	if !p.SSHChoice {
+		if !slices.Contains(p.Actions, "ssh_security") {
+			p.Actions = append(p.Actions, "ssh_security")
+		}
+		p.SSHChoice = true
 	}
 	return p, nil
 }
@@ -81,12 +96,13 @@ func setDanger(c *gin.Context) (dangerPolicy, error) {
 	if c.ShouldBindJSON(&p) != nil || !p.valid() || p.Revision != prev.Revision {
 		return prev, errors.New("设置已变化或无效，请刷新后重试")
 	}
-	if p.Enabled && p.Method == "totp" && !u.TOTPEnabled {
+	if p.Enabled && p.needsTOTP() && !u.TOTPEnabled {
 		return prev, errors.New("请先绑定身份验证器")
 	}
 	if !c.GetBool("danger-verified") {
 		return prev, errors.New("请先验证身份")
 	}
+	p.SSHChoice = true
 	p.Revision = rand.Text()
 	data, _ := json.Marshal(p)
 	res := singleton.DB.Model(&model.User{}).Where("id = ? AND token_version = ? AND COALESCE(danger_policy,'') = ? AND totp_enabled = ?", u.ID, u.TokenVersion, u.DangerPolicy, u.TOTPEnabled).UpdateColumn("danger_policy", string(data))
@@ -197,8 +213,10 @@ func verifyDanger(c *gin.Context) (gin.H, error) {
 	var form struct {
 		Challenge string `json:"challenge"`
 		Proof     string `json:"proof"`
+		Code      string `json:"code"`
 	}
-	if err != nil || c.GetString(jwtClaimKeyID) == "" || APITokenFromContext(c) != nil || c.ShouldBindJSON(&form) != nil || len(form.Proof) > 72 {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 16<<10)
+	if err != nil || c.GetString(jwtClaimKeyID) == "" || APITokenFromContext(c) != nil || c.ShouldBindJSON(&form) != nil || len(form.Proof) > 72 || len(form.Code) > 64 {
 		return nil, errors.New("验证请求无效")
 	}
 	g, ok := dangerTickets.take(dangerTickets.pending, form.Challenge, scopeFor(c, u, p, ""), time.Now())
@@ -206,11 +224,10 @@ func verifyDanger(c *gin.Context) (gin.H, error) {
 		return nil, errors.New("验证已失效，请重新操作")
 	}
 	c.Set("danger-action", g.Scope.Action)
-	if g.Method == "totp" {
-		if (len(form.Proof) != 6 && g.Scope.Action != "policy") || singleton.VerifyUserTOTP(singleton.DB, u, form.Proof, time.Now()) != nil {
-			return nil, errors.New("动态码无效、已使用或操作过于频繁")
-		}
-	} else {
+	// The server-issued challenge determines the required factors. Check the
+	// password first so a mistyped password never consumes a valid TOTP.
+	switch g.Method {
+	case "password", passwordAndTOTP:
 		if !dangerPasswordAllowed(u.ID, time.Now()) {
 			return nil, errors.New("验证过于频繁，请稍后重试")
 		}
@@ -220,6 +237,15 @@ func verifyDanger(c *gin.Context) (gin.H, error) {
 		dangerAttempts.Lock()
 		delete(dangerAttempts.counts, u.ID)
 		dangerAttempts.Unlock()
+	case "totp":
+		form.Code = form.Proof
+	default:
+		return nil, errors.New("验证方式无效")
+	}
+	if g.Method != "password" {
+		if !u.TOTPEnabled || (len(form.Code) != 6 && g.Scope.Action != "policy") || singleton.VerifyUserTOTP(singleton.DB, u, form.Code, time.Now()) != nil {
+			return nil, errors.New("动态码无效、已使用或操作过于频繁")
+		}
 	}
 	id := rand.Text()
 	g.Until = time.Now().Add(time.Minute)
@@ -267,6 +293,8 @@ func sensitiveRoute(c *gin.Context, p dangerPolicy) string {
 		return "totp"
 	case "/terminal", "/ws/terminal/:id", "/terminal-sessions/resume", "/terminal-sessions/tmux/create", "/terminal-sessions/tmux/attach", "/terminal-sessions/tmux/install", "/terminal-sessions/tmux/end", "/terminal-sessions/tmux/window/end", "/terminal-sessions/tmux/window/create":
 		return "ssh"
+	case "/ssh-login", "/ssh-login/prepare", "/ssh-login/:id/events", "/ssh-login/:id/bans", "/ssh-login/ip-action", "/ssh-login/unban":
+		return "ssh_security"
 	case "/batch-delete/server":
 		if p.protects("delete") {
 			return "delete"
@@ -274,7 +302,7 @@ func sensitiveRoute(c *gin.Context, p dangerPolicy) string {
 		return "agent"
 	case "/force-update/server":
 		return "agent"
-	case "/cron", "/cron/:id", "/cron/:id/manual":
+	case "/cron", "/cron/:id", "/cron/:id/manual", "/cron/prepare", "/cron/:id/prepare", "/cron/:id/manual/prepare":
 		if c.Request.Method != "GET" {
 			return "commands"
 		}
@@ -360,10 +388,26 @@ func requireDanger(c *gin.Context) {
 		c.Set("danger-verified", true)
 		return
 	}
-	if action == "totp" && p.Method == "totp" {
+	if action == "totp" && p.needsTOTP() {
 		// The original handlers verify password AND atomically consume the submitted
 		// TOTP. Do not consume that code twice or lower their existing requirements.
 		return
+	}
+	// One verified visit can poll the summary, events and bans. It cannot
+	// authorize changes, another entry, or a terminal connection.
+	if action == "ssh_security" && c.Request.Method == http.MethodGet && p.Validity == "once" {
+		if dangerTickets.canReadSSH(c.GetHeader("X-Nezha-Action-Proof"), scope, time.Now()) {
+			c.Set("danger-verified", true)
+			return
+		}
+	}
+	if action == "commands" && p.Validity == "once" && !strings.HasSuffix(route, "/prepare") {
+		if ticket := c.GetHeader("X-Nezha-Action-Proof"); ticket != "" {
+			if _, ok := dangerTickets.take(dangerTickets.streams, cronActionKey(c, ticket), scope, time.Now()); ok {
+				c.Set("danger-verified", true)
+				return
+			}
+		}
 	}
 	raw, err = dangerBody(c)
 	if err != nil {
@@ -392,10 +436,67 @@ func requireDanger(c *gin.Context) {
 		return
 	}
 	label := dangerLabels[action]
+	switch route {
+	case "/api/v1/ssh-login/prepare":
+		label = "进入 SSH 安全"
+	case "/api/v1/cron/prepare":
+		label = "新建任务"
+	case "/api/v1/cron/:id/prepare":
+		label = "编辑任务"
+	case "/api/v1/cron/:id/manual/prepare":
+		label = "手动执行任务"
+	}
 	if action == "user" {
 		label = "添加面板账号"
 	}
 	c.AbortWithStatusJSON(http.StatusPreconditionRequired, gin.H{"challenge": id, "action": action, "label": label, "method": method, "validity": p.Validity})
+}
+
+// Each preparation route corresponds to one mutation. Include both the
+// registered route and concrete id so editing never authorizes a manual run.
+func cronActionKey(c *gin.Context, ticket string) string {
+	return fmt.Sprintf("cron:%q:%q:%s", strings.TrimSuffix(c.FullPath(), "/prepare"), c.Param("id"), ticket)
+}
+
+func (s *dangerStore) canReadSSH(ticket string, scope dangerScope, now time.Time) bool {
+	s.Lock()
+	defer s.Unlock()
+	g, ok := s.streams["ssh-view:"+ticket]
+	return ok && ticket != "" && g.Scope == scope && now.Before(g.Until)
+}
+
+// No settings or tasks are read, changed or executed here. Longer-lived policies already
+// have a trusted action scope. A single-use form grant expires after 10 min.
+func prepareDangerAction(c *gin.Context) (gin.H, error) {
+	c.Header("Cache-Control", "no-store")
+	u := c.MustGet(model.CtxKeyAuthorizedUser).(*model.User)
+	p, err := readDanger(u)
+	if err != nil {
+		return nil, err
+	}
+	action := sensitiveRoute(c, p)
+	if action != "commands" && action != "ssh_security" {
+		return nil, errors.New("无法识别操作")
+	}
+	if !p.protects(action) {
+		return gin.H{"ticket": ""}, nil
+	}
+	if !c.GetBool("danger-verified") {
+		return nil, errors.New("请先验证身份")
+	}
+	if p.Validity != "once" {
+		return gin.H{"ticket": ""}, nil
+	}
+	id := rand.Text()
+	key := cronActionKey(c, id)
+	if action == "ssh_security" {
+		key = "ssh-view:" + id
+	}
+	g := dangerGrant{Scope: scopeFor(c, u, p, action), Until: time.Now().Add(10 * time.Minute)}
+	if !dangerTickets.add(dangerTickets.streams, key, g) {
+		return nil, errors.New("验证繁忙，请稍后再试")
+	}
+	return gin.H{"ticket": id}, nil
 }
 
 func permitTerminal(c *gin.Context, id string) {

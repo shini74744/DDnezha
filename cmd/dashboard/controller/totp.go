@@ -131,14 +131,14 @@ func confirmTOTP(c *gin.Context) (*totpCodes, error) {
 }
 func disableTOTP(c *gin.Context) (any, error) {
 	p, e := getDanger(c)
-	if e != nil || (p.Enabled && p.Method == "totp") {
+	if e != nil || (p.Enabled && p.needsTOTP()) {
 		return nil, errors.New("请先把危险操作验证切换为密码或关闭该设置，再解除绑定")
 	}
 	user, form, err := totpCredentials(c)
 	if err != nil {
 		return nil, err
 	}
-	if p, e := readDanger(user); e != nil || (p.protects("totp") && p.Method == "totp" && len(form.Code) != 6) {
+	if p, e := readDanger(user); e != nil || (p.protects("totp") && p.needsTOTP() && len(form.Code) != 6) {
 		return nil, errors.New("当前策略需要 6 位动态码")
 	}
 	if err = singleton.VerifyUserTOTP(singleton.DB, user, form.Code, time.Now()); err != nil {
@@ -152,7 +152,7 @@ func regenerateTOTPRecovery(c *gin.Context) (*totpCodes, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p, e := readDanger(user); e != nil || (p.protects("totp") && p.Method == "totp" && len(form.Code) != 6) {
+	if p, e := readDanger(user); e != nil || (p.protects("totp") && p.needsTOTP() && len(form.Code) != 6) {
 		return nil, errors.New("当前策略需要 6 位动态码")
 	}
 	if err = singleton.VerifyUserTOTP(singleton.DB, user, form.Code, time.Now()); err != nil {
@@ -213,7 +213,7 @@ func updateTOTPPolicy(c *gin.Context, requirePasswordPolicy bool) (*totpStatus, 
 	if form.GitHubEnabled == nil || (requirePasswordPolicy && form.PasswordEnabled == nil) {
 		return nil, errors.New("请选择登录验证状态")
 	}
-	if p, e := readDanger(user); e != nil || (p.protects("totp") && p.Method == "totp" && len(form.Code) != 6) {
+	if p, e := readDanger(user); e != nil || (p.protects("totp") && p.needsTOTP() && len(form.Code) != 6) {
 		return nil, errors.New("当前策略需要 6 位动态码")
 	}
 	if err = singleton.VerifyUserTOTP(singleton.DB, user, form.Code, time.Now()); err != nil {

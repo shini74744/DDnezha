@@ -243,6 +243,7 @@ func routers(r *gin.Engine, frontendDist fs.FS) {
 	auth.PATCH("/service/:id", restScopeMiddleware(model.ScopeServiceWrite), commonHandler(updateService))
 	auth.POST("/batch-delete/service", restScopeMiddleware(model.ScopeServiceDelete), commonHandler(batchDeleteService))
 
+	auth.POST("/ssh-login/prepare", patForbidden, adminHandler(prepareDangerAction))
 	auth.GET("/ssh-login/:id/events", restScopeMiddleware(model.ScopeAdminAll), adminHandler(listSSHLoginEvents))
 	auth.GET("/ssh-login/:id/bans", restScopeMiddleware(model.ScopeAdminAll), adminHandler(listSSHLoginBans))
 	auth.POST("/ssh-login/ip-action", restScopeMiddleware(model.ScopeAdminAll), adminHandler(sshLoginIPAction))
@@ -272,6 +273,9 @@ func routers(r *gin.Engine, frontendDist fs.FS) {
 
 	auth.GET("/cron", restScopeMiddleware(model.ScopeCronRead), listHandler(listCron))
 	auth.POST("/cron/preview", restScopeMiddleware(model.ScopeCronRead), commonHandler(previewCron))
+	auth.POST("/cron/prepare", patForbidden, commonHandler(prepareDangerAction))
+	auth.POST("/cron/:id/prepare", patForbidden, commonHandler(prepareDangerAction))
+	auth.POST("/cron/:id/manual/prepare", patForbidden, commonHandler(prepareDangerAction))
 	auth.POST("/cron", restScopeMiddleware(model.ScopeCronWrite), commonHandler(createCron))
 	auth.PATCH("/cron/:id", restScopeMiddleware(model.ScopeCronWrite), commonHandler(updateCron))
 	auth.POST("/cron/:id/manual", restScopeMiddleware(model.ScopeCronExec), commonHandler(manualTriggerCron))

@@ -27,6 +27,8 @@ var adminOperations = map[string]string{
 	"/batch-delete/server": "删除服务器并卸载 Agent", "/force-update/server": "更新 Agent", "/api-tokens": "API 令牌", "/api-tokens/:id": "撤销 API 令牌",
 	"/terminal": "新建网页 SSH", "/terminal-sessions/resume": "恢复网页 SSH", "/ws/terminal/:id": "网页 SSH 连接", "/file": "文件管理",
 	"/cron/:id/manual": "执行任务", "/cron": "创建任务", "/cron/:id": "修改任务", "/server/config/:id": "查看 Agent 配置", "/server/config": "修改 Agent 配置",
+	"/ssh-login/prepare": "进入 SSH 安全",
+	"/cron/prepare":      "打开新建任务表单", "/cron/:id/prepare": "打开编辑任务表单", "/cron/:id/manual/prepare": "打开任务执行确认",
 	"/backup/deliveries/:id/download": "下载备份或恢复包", "/backup/deliveries/:id/authorize": "申请下载备份", "/backup/run": "立即备份",
 	"/setting": "修改系统设置", "/setting/appearance": "修改前台美化", "/setting/dashboard-appearance": "修改后台美化", "/setting/access-passwords": "访问密码设置",
 	"/setting/link-atlas": "修改链路星图", "/server/:id": "编辑服务器", "/user": "添加用户", "/batch-delete/user": "删除用户", "/maintenance": "系统维护",

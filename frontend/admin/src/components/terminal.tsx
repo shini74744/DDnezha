@@ -20,7 +20,9 @@ import {
     useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
+import { initialTerminal, launchTerminal } from "@/lib/terminal-launch"
+import { useVerifiedAction } from "@/hooks/use-verified-action"
 import { toast } from "sonner"
 
 import { FMCard } from "./fm"
@@ -417,7 +419,7 @@ export const TerminalPage = ({ targetServerId, telegram = false }: { targetServe
         let cancelled = false
         setTerminal(null); setError("")
         const controller = new AbortController()
-        void createSessionTerminal(serverId, controller.signal).then(next => { if (!cancelled) setTerminal(next) })
+        void initialTerminal(serverId, controller.signal, createSessionTerminal).then(next => { if (!cancelled) setTerminal(next) })
             .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : "终端连接失败") })
         return () => { cancelled = true; controller.abort() }
     }, [serverId])
@@ -449,6 +451,16 @@ export const TerminalPage = ({ targetServerId, telegram = false }: { targetServe
         setSessionMode(mode); setCommandsOpen(false)
     }
     const setCommands = (value: boolean) => { setCommandsOpen(value); if (value) setSessionsOpen(false) }
+    // Direct links also wait for the protected request. Do not mount the
+    // session list, file controls or tmux polling before it succeeds.
+    if (!telegram && !terminal?.session_id) {
+        if (!Number.isSafeInteger(serverId) || serverId < 1) return <p role="alert">服务器编号无效</p>
+        if (!error) return <p className="p-4" role="status">正在确认连接权限…</p>
+        return <div className="p-4 space-y-3">
+            <p role="alert" className="text-destructive">{error}</p>
+            <Button variant="outline" onClick={() => void reconnect()} disabled={reconnecting}>重新连接</Button>
+        </div>
+    }
     const panel = <TerminalSessionsPanel serverId={serverId} open={sessionsOpen} mode={sessionMode} current={terminal} disconnected={open}
         onClose={() => setSessionsOpen(false)} onSelect={select} onInstall={updateInstall} onShowInstall={showInstall}/>
     return (
@@ -499,14 +511,18 @@ export const TerminalPage = ({ targetServerId, telegram = false }: { targetServe
 
 export const TerminalButton = ({ id, menuItem = false }: { id: number; menuItem?: boolean }) => {
     const { t } = useTranslation()
-    const handleOpenNewTab = () => {
-        window.open(`/dashboard/terminal/${id}`, "_blank")
-    }
+    const navigate = useNavigate()
+    const { checking, verify } = useVerifiedAction(id)
+    const handleOpenNewTab = () => void verify(
+        signal => createSessionTerminal(id, signal),
+        session => launchTerminal(id, session, navigate),
+    )
 
     if (menuItem) {
         return (
             <button
                 type="button"
+                disabled={checking}
                 onClick={handleOpenNewTab}
                 className="flex w-full items-center text-sm px-2 py-2 hover:bg-accent hover:text-accent-foreground"
             >
@@ -516,5 +532,5 @@ export const TerminalButton = ({ id, menuItem = false }: { id: number; menuItem?
         )
     }
 
-    return <IconButton variant="outline" icon="terminal" onClick={handleOpenNewTab} />
+    return <IconButton variant="outline" icon="terminal" aria-label={t("Terminal")} disabled={checking} onClick={handleOpenNewTab} />
 }

@@ -1,6 +1,7 @@
 import { ConfirmHeading } from "@/components/ui/feedback"
 import { swrFetcher } from "@/api/api"
-import { deleteCron, runCron } from "@/api/cron"
+import { useVerifiedAction } from "@/hooks/use-verified-action"
+import { deleteCron, prepareCron, runCron } from "@/api/cron"
 import { CronCard } from "@/components/cron"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,7 +28,8 @@ export default function CronPage() {
     const [query, setQuery] = useState("")
     const [filter, setFilter] = useState("all")
     const [selected, setSelected] = useState<number[]>([])
-    const [confirm, setConfirm] = useState<{ type: "run" | "delete"; rows: ModelCron[] }>()
+    const [confirm, setConfirm] = useState<{ type: "run" | "delete"; rows: ModelCron[]; ticket?: string }>()
+    const { checking, verify } = useVerifiedAction()
     const [busy, setBusy] = useState(false)
     const pending = useRef(false)
     const [actionError, setActionError] = useState("")
@@ -42,7 +44,9 @@ export default function CronPage() {
     }, [data])
     const ask = (type: "run" | "delete", rows: ModelCron[]) => {
         setActionError("")
-        setConfirm({ type, rows })
+        if (type === "run") {
+            void verify(signal => prepareCron(signal, rows[0].id, true), ticket => setConfirm({ type, rows, ticket }))
+        } else setConfirm({ type, rows })
     }
     const serverNames = (task: ModelCron) =>
         (task.servers ?? [])
@@ -54,7 +58,7 @@ export default function CronPage() {
         setBusy(true)
         setActionError("")
         try {
-            if (confirm.type === "run") await runCron(confirm.rows[0].id)
+            if (confirm.type === "run") await runCron(confirm.rows[0].id, confirm.ticket)
             else await deleteCron(confirm.rows.map((row) => row.id))
             toast.success(confirm.type === "run" ? "已发送执行请求，请稍后查看结果" : "任务已删除")
             setConfirm(undefined)
@@ -269,7 +273,7 @@ export default function CronPage() {
                                 <div className="cron-task-actions">
                                     <Button
                                         variant="outline"
-                                        disabled={task.cover === 2}
+                                        disabled={checking || task.cover === 2}
                                         title={
                                             task.cover === 2 ? "仅由关联事件触发" : "确认后执行一次"
                                         }

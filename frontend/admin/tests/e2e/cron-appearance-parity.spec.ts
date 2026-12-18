@@ -18,6 +18,7 @@ for (const dark of [false, true]) for (const enabled of [false, true]) for (cons
         const writes: string[] = []
         await page.route("**/api/v1/**", async route => {
             const request = route.request(), path = new URL(request.url()).pathname
+            if (/^\/api\/v1\/cron(?:\/\d+(?:\/manual)?)?\/prepare$/.test(path)) return route.fulfill({ json: { success: true, data: { ticket: "" } } })
             if (request.method() !== "GET" && path !== "/api/v1/refresh-token" && path !== "/api/v1/cron/preview") writes.push(path)
             let data: any = []
             if (path === "/api/v1/cron/preview") data = { timezone: "Asia/Shanghai", next: [] }

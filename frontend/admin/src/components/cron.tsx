@@ -1,5 +1,5 @@
 import { swrFetcher } from "@/api/api"
-import { type CronPreview, createCron, previewCron, updateCron } from "@/api/cron"
+import { type CronPreview, createCron, prepareCron, previewCron, updateCron } from "@/api/cron"
 import { Button } from "@/components/ui/button"
 import {
     Dialog,
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { useVerifiedAction } from "@/hooks/use-verified-action"
 import { useNotification } from "@/hooks/useNotfication"
 import {
     type ScheduleMode,
@@ -39,17 +40,22 @@ interface CronCardProps {
 }
 
 export function CronCard({ data, mutate }: CronCardProps) {
-    const [open, setOpen] = useState(false)
+    const [ticket, setTicket] = useState<string>()
+    const open = ticket !== undefined
+    const { checking, verify } = useVerifiedAction(data?.id)
     const [saving, setSaving] = useState(false)
     return (
         <Dialog
             open={open}
             onOpenChange={(next) => {
-                if (!saving) setOpen(next)
+                if (saving) return
+                if (!next) setTicket(undefined)
+                else if (!open) void verify(signal => prepareCron(signal, data?.id), setTicket)
             }}
         >
             <DialogTrigger asChild>
                 <Button
+                    disabled={checking}
                     variant={data ? "outline" : "default"}
                     aria-label={data ? "编辑任务 " + data.name : "新建任务"}
                 >
@@ -76,7 +82,8 @@ export function CronCard({ data, mutate }: CronCardProps) {
                     <CronEditor
                         data={data}
                         mutate={mutate}
-                        close={() => setOpen(false)}
+                        ticket={ticket}
+                        close={() => setTicket(undefined)}
                         onSaving={setSaving}
                     />
                 )}
@@ -109,8 +116,9 @@ export function CronEditor({
     data,
     mutate,
     close,
+    ticket = "",
     onSaving = () => {},
-}: CronCardProps & { close: () => void; onSaving?: (saving: boolean) => void }) {
+}: CronCardProps & { ticket?: string; close: () => void; onSaving?: (saving: boolean) => void }) {
     const id = useId()
     const [draft, setDraft] = useState(() => cronDraft(data))
     const [options, setOptions] = useState(() => parseSchedule(draft.scheduler))
@@ -197,8 +205,8 @@ export function CronEditor({
                     throw new Error("此表达式在调度器可计算范围内没有执行时间，请检查日期。")
             }
             const payload = { ...draft, name: draft.name.trim() }
-            if (data?.id) await updateCron(data.id, payload)
-            else await createCron(payload)
+            if (data?.id) await updateCron(data.id, payload, ticket)
+            else await createCron(payload, ticket)
             toast.success("任务已保存")
             close()
             void mutate().catch(() => toast.error("任务已保存，但列表刷新失败，请刷新页面。"))

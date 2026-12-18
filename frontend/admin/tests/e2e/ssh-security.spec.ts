@@ -30,7 +30,7 @@ for(const width of (dark ? [390,1440] : [320,390,768,1440])) test("SSH security 
    eventsReads++;data=[{id:"fixture",time:Date.now(),username:"root",source_ip:"2001:db8:1234:5678:9012:3456:7890:abcd",port:2222,method:"password",success:false,reason:"认证失败"}]
   }
   if(path==="/api/v1/ssh-login/unban"){unbans.push(route.request().postDataJSON());data={id:10}}
-  await route.fulfill({json:{success:true,data}})
+  await route.fulfill({json:{success:true,data:path==="/api/v1/ssh-login/prepare"?{ticket:""}:data}})
  })
  await page.goto("/dashboard/ssh-login")
  await expect(page.getByRole("heading",{name:"SSH 安全",exact:true})).toBeVisible()
@@ -86,7 +86,7 @@ test("SSH local-record errors never appear as empty success",async({page})=>{
  await page.route("**/api/v1/**",async route=>{
   const p=new URL(route.request().url()).pathname
   if(p.endsWith("/events"))return route.fulfill({json:{success:false,error:"Agent 暂未连接，无法读取本机记录"}})
-  await route.fulfill({json:{success:true,data:p==="/api/v1/profile"?{id:1,username:"admin",role:0}:p==="/api/v1/setting"?{config:{language:"zh-CN"}}:p==="/api/v1/ssh-login"?[fixture()]:[]}})
+  await route.fulfill({json:{success:true,data:p==="/api/v1/ssh-login/prepare"?{ticket:""}:p==="/api/v1/profile"?{id:1,username:"admin",role:0}:p==="/api/v1/setting"?{config:{language:"zh-CN"}}:p==="/api/v1/ssh-login"?[fixture()]:[]}})
  })
  await page.goto("/dashboard/ssh-login");await page.getByRole("button",{name:/香港测试服务器/}).click()
  await page.getByRole("tab",{name:"登录记录",exact:true}).click()
@@ -120,7 +120,7 @@ for(const width of [320,390,1440]) test("SSH search pagination quick actions and
    row.policy.revision++;row.status.revision=row.policy.revision
    data={revision:row.policy.revision,command_id:10}
   }
-  await route.fulfill({json:{success:true,data}})
+  await route.fulfill({json:{success:true,data:p==="/api/v1/ssh-login/prepare"?{ticket:""}:data}})
  })
  await page.goto("/dashboard/ssh-login");await page.getByRole("button",{name:/香港测试服务器/}).click()
  await expect(page.getByRole("status").filter({hasText:"监测中"})).toHaveClass(/text-emerald-600/)

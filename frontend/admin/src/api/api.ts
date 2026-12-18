@@ -57,6 +57,7 @@ export async function fetcher<T>(
     path: string,
     data?: any,
     signal?: AbortSignal,
+    prepared?: { ticket: string; view?: boolean },
 ): Promise<T> {
     if (isTelegramTerminal()) return telegramUIRequest<T>(method, path, data)
     const requestToken = readCookie("nz-jwt")
@@ -83,7 +84,10 @@ export async function fetcher<T>(
             ...(query ? {} : { body }),
             ...(proof && { redirect: "error" as const }),
         })
-    let response = await send()
+    if (prepared && !isSameOrigin(url)) throw new Error("验证凭据只能用于本站")
+    let response = await send(prepared?.ticket)
+    // Background reads must not repeatedly prompt when the verified view expires.
+    if (prepared?.view && response.status === 428) throw new ViewExpiredError()
     if (
         response.status === 428 &&
         isSameOrigin(url) &&
@@ -140,6 +144,14 @@ export async function fetcher<T>(
     }
     if (isSameOrigin(path) && path !== "/api/v1/logout") void renewSessionIfNeeded()
     return undefined as T
+}
+
+export class ViewExpiredError extends Error {}
+
+export async function prepareAction(path: string, signal: AbortSignal) {
+    const result = await fetcher<{ ticket: string }>(FetcherMethod.POST, path + "/prepare", undefined, signal)
+    if (typeof result?.ticket !== "string") throw new Error("无法确认验证状态，请刷新页面后重试")
+    return result.ticket
 }
 
 export async function swrFetcher<T>(input: string | URL | globalThis.Request, init?: RequestInit) {

@@ -7,27 +7,46 @@ export type NetworkSettings = { count: number; color: string };
 const distanceLimit = 12000,
 	pointerLimit = 20000,
 	cellSize = Math.sqrt(distanceLimit);
-const sortIndices = (a: number, b: number) => a - b;
-const cellKey = (x: number, y: number) => x * 65536 + y;
+// One bit per point, grouped by column and row. Register in the two adjacent
+// cells as well so each query is just the intersection of two masks.
+// Folding large or negative coordinates into 64 slots only adds candidates;
+// the exact distance test below still decides whether to draw a line.
+const slots = 64;
+const cell = (value: number) => Math.floor(value / cellSize) & (slots - 1);
 
-// Preserve the original positions, line order, widths, alpha and attraction.
-// Only neighboring cells can contain a connected point, so distant pairs do
-// not need a distance calculation. Buckets and candidates are reused per frame.
+function register(
+	axis: Uint32Array,
+	stride: number,
+	at: number,
+	index: number,
+) {
+	const word = index >>> 5,
+		bit = 1 << (index & 31);
+	axis[((at - 1) & (slots - 1)) * stride + word] |= bit;
+	axis[at * stride + word] |= bit;
+	axis[((at + 1) & (slots - 1)) * stride + word] |= bit;
+}
+
 export class NetworkScene {
 	readonly points: NetworkPoint[] = [];
 	pointer: NetworkPointer = null;
 	scrolling = false;
 	private lastPaint = -Infinity;
-	private grid = new Map<number, number[]>();
-	private buckets: number[][] = [];
-	private candidates: number[] = [];
+	private readonly stride: number;
+	private readonly lineColor: string;
+	private readonly columns: Uint32Array;
+	private readonly rows: Uint32Array;
 	constructor(
 		private ctx: NetworkContext,
 		private width: number,
 		private height: number,
-		private settings: NetworkSettings,
+		settings: NetworkSettings,
 		random = Math.random,
 	) {
+		this.stride = Math.ceil(settings.count / 32);
+		this.lineColor = `rgb(${settings.color})`;
+		this.columns = new Uint32Array(slots * this.stride);
+		this.rows = new Uint32Array(slots * this.stride);
 		for (let i = 0; i < settings.count; i++)
 			this.points.push({
 				x: random() * width,
@@ -45,30 +64,29 @@ export class NetworkScene {
 		this.lastPaint = -Infinity;
 	}
 	frame(time = performance.now()) {
-		const { ctx, points, width, height, candidates, grid } = this;
+		const ctx = this.ctx,
+			points = this.points,
+			width = this.width,
+			height = this.height;
+		const columns = this.columns,
+			rows = this.rows,
+			stride = this.stride;
 		// Keep motion and cursor attraction at full cadence. Only skip drawing
 		// intermediate full-screen canvases while the document is moving.
 		const paint = !this.scrolling || time - this.lastPaint >= 32;
 		if (paint) {
 			this.lastPaint = time;
 			ctx.clearRect(0, 0, width, height);
-			grid.clear();
-		}
-		let bucketCount = 0,
-			checks = 0,
-			lines = 0;
-		for (let i = 0; paint && i < points.length; i++) {
-			const p = points[i],
-				key = cellKey(Math.floor(p.x / cellSize), Math.floor(p.y / cellSize));
-			let bucket = grid.get(key);
-			if (!bucket) {
-				bucket = this.buckets[bucketCount] || (this.buckets[bucketCount] = []);
-				bucketCount++;
-				bucket.length = 0;
-				grid.set(key, bucket);
+			ctx.strokeStyle = this.lineColor;
+			columns.fill(0);
+			rows.fill(0);
+			for (let i = 0; i < points.length; i++) {
+				register(columns, stride, cell(points[i].x), i);
+				register(rows, stride, cell(points[i].y), i);
 			}
-			bucket.push(i);
 		}
+		let checks = 0,
+			lines = 0;
 		const draw = (
 			p: NetworkPoint,
 			x: number,
@@ -79,8 +97,8 @@ export class NetworkScene {
 			const strength = (max - squared) / max;
 			ctx.beginPath();
 			ctx.lineWidth = strength / 2;
-			ctx.strokeStyle =
-				"rgba(" + this.settings.color + "," + (strength + 0.2) + ")";
+			// Canvas ignores globalAlpha > 1, whereas CSS rgba() clamps it.
+			ctx.globalAlpha = Math.min(1, strength + 0.2);
 			ctx.moveTo(p.x, p.y);
 			ctx.lineTo(x, y);
 			ctx.stroke();
@@ -92,24 +110,27 @@ export class NetworkScene {
 			p.y += p.vy;
 			if (p.x > width || p.x < 0) p.vx *= -1;
 			if (p.y > height || p.y < 0) p.vy *= -1;
-			if (paint) ctx.fillRect(p.x - 0.5, p.y - 0.5, 1, 1);
-			const cx = Math.floor(p.x / cellSize),
-				cy = Math.floor(p.y / cellSize);
-			candidates.length = 0;
-			for (let dx = -1; paint && dx <= 1; dx++)
-				for (let dy = -1; dy <= 1; dy++) {
-					const bucket = grid.get(cellKey(cx + dx, cy + dy));
-					if (bucket) for (const j of bucket) if (j > i) candidates.push(j);
+			if (paint) {
+				ctx.fillRect(p.x - 0.5, p.y - 0.5, 1, 1);
+				const col = cell(p.x) * stride,
+					row = cell(p.y) * stride;
+				// Visit only j > i, in the original paint order. Those points
+				// have not moved yet and still match the frame's initial masks.
+				let later = -1 << ((i + 1) & 31);
+				for (let word = (i + 1) >>> 5; word < stride; word++, later = -1) {
+					let bits = columns[col + word] & rows[row + word] & later;
+					while (bits) {
+						const j = word * 32 + 31 - Math.clz32(bits & -bits);
+						bits &= bits - 1;
+						const other = points[j],
+							dx = p.x - other.x,
+							dy = p.y - other.y;
+						const squared = dx * dx + dy * dy;
+						checks++;
+						if (squared < distanceLimit)
+							draw(p, other.x, other.y, squared, distanceLimit);
+					}
 				}
-			candidates.sort(sortIndices);
-			for (const j of candidates) {
-				const other = points[j],
-					dx = p.x - other.x,
-					dy = p.y - other.y;
-				const squared = dx * dx + dy * dy;
-				checks++;
-				if (squared < distanceLimit)
-					draw(p, other.x, other.y, squared, distanceLimit);
 			}
 			if (this.pointer) {
 				const { x, y } = this.pointer,
@@ -125,6 +146,8 @@ export class NetworkScene {
 					if (paint) draw(p, x, y, squared, pointerLimit);
 				}
 			}
+			// Subsequent point fills must remain fully opaque.
+			if (paint) ctx.globalAlpha = 1;
 		}
 		return { checks, lines, points: points.length };
 	}

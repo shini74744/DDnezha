@@ -28,6 +28,7 @@ async function setup(page: Page, theme = "light", beauty = true) {
     await page.routeWebSocket(/\/api\/v1\/ws\//, () => { /* Isolated UI only: never connect to a node. */ })
     await page.route("**/api/v1/**", r => {
         const path = new URL(r.request().url()).pathname
+        if (/^\/api\/v1\/cron(?:\/\d+(?:\/manual)?)?\/prepare$/.test(path)) return r.fulfill({ json: { success: true, data: { ticket: "" } } })
         if (r.request().method() !== "GET" && path !== "/api/v1/cron/preview") writes.push(path)
         let data: any = []
         if (path === "/api/v1/cron/preview") data = { timezone: "Asia/Shanghai", next: ["2026-10-06T00:00:00+08:00"] }

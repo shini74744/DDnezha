@@ -21,6 +21,7 @@ async function setup(page: Page, initial = original) {
     await page.route("**/api/v1/**", async (route) => {
         const request = route.request(),
             path = new URL(request.url()).pathname
+        if (/^\/api\/v1\/cron(?:\/\d+(?:\/manual)?)?\/prepare$/.test(path)) return route.fulfill({ json: { success: true, data: { ticket: "" } } })
         let data: any = []
         if (path === "/api/v1/profile") data = { id: 1, username: "preview", role: 0 }
         if (path === "/api/v1/setting")

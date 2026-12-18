@@ -17,7 +17,7 @@ for (const width of [320, 390, 1440]) test("SSH server search by name ID IPv4 IP
     if(route.request().method() !== "GET") writes.push(p);
     if(p === "/api/v1/ssh-login") reads++;
     const data = p === "/api/v1/profile" ? {id:1,username:"admin",role:0} : p === "/api/v1/setting" ? {config:{language:"zh-CN"}} : p === "/api/v1/ssh-login" ? rows : [];
-    return route.fulfill({json:{success:true,data}});
+    return route.fulfill({json:{success:true,data:p==="/api/v1/ssh-login/prepare"?{ticket:""}:data}});
   });
   await page.goto("/dashboard/ssh-login");
   const search = page.getByRole("textbox", {name:"搜索服务器",exact:true});
@@ -50,7 +50,7 @@ for (const width of [320, 390, 1440]) test("SSH server search by name ID IPv4 IP
   await expect(list.getByRole("button")).toHaveAttribute("aria-pressed", "true");
   await search.fill("   ");
   await expect(list.getByRole("button")).toHaveCount(3);
-  expect(writes).toEqual([]);
+  expect(writes).toEqual(["/api/v1/ssh-login/prepare"]);
   expect(errors).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({path:info.outputPath("ssh-ip-search.png"),fullPage:true});

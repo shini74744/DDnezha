@@ -7,7 +7,7 @@ type Cached<T> = { data: T; at: number }
 // Node-local reads can be slow. Cancel superseded queries; a late reply must
 // never replace the last selection. A small, short-lived browser cache keeps
 // revisited pages readable while their current contents are revalidated.
-export function useSSHRead<T>(key: string | null, scope: string) {
+export function useSSHRead<T>(key: string | null, scope: string, ticket: string) {
  const [snapshot, setSnapshot] = useState<Snapshot<T>>({ scope: "", key: "", pending: false })
  const cache = useRef(new Map<string, Cached<T>>())
  const owner = useRef(scope)
@@ -43,7 +43,7 @@ export function useSSHRead<T>(key: string | null, scope: string) {
    const current = ++sequence
    setSnapshot(old => ({ ...old, pending: true, error: undefined }))
    try {
-    const data = await fetcher<T>(FetcherMethod.GET, key, undefined, controller.signal)
+    const data = await fetcher<T>(FetcherMethod.GET, key, undefined, controller.signal, { ticket, view: true })
     if (disposed || current !== sequence) return
     cache.current.delete(key)
     cache.current.set(key, { data, at: Date.now() })
@@ -83,7 +83,7 @@ export function useSSHRead<T>(key: string | null, scope: string) {
    controller?.abort()
    refreshRef.current = async () => {}
   }
- }, [key, scope])
+ }, [key, scope, ticket])
 
  const visible = snapshot.scope === scope && !!key
  const current = visible && snapshot.key === key

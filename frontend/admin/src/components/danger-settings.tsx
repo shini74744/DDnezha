@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 const actions = [
     ["ssh", "网页 SSH"],
+    ["ssh_security", "SSH 安全"],
     ["commands", "批量执行命令"],
     ["delete", "批量删除服务器"],
     ["agent", "批量更新或卸载 Agent"],
@@ -16,9 +17,10 @@ const actions = [
     ["restore", "数据库恢复与备份下载"],
 ]
 const actionHints: Record<string, string> = {
-    ssh: "新建或恢复网页 SSH 连接，以及安装、接入或管理 tmux 会话和窗口时需要验证。开启后 Telegram 终端不可用。",
+    ssh: "点击终端时先验证，通过后再打开网页 SSH。恢复连接和管理 tmux 也受保护。开启后 Telegram 终端不可用。",
+    ssh_security: "点击盾牌进入 SSH 安全前验证。单次模式下，本页可连续查看 10 分钟，修改策略、封禁或解封需另行验证。",
     commands:
-        "新建、修改或手动执行任务时需要验证。查看、删除任务不触发此项，已有定时任务照常运行。",
+        "点击新建、编辑或手动执行时先验证，再打开对应表单或确认框。查看、删除任务不触发，已有定时任务照常运行。",
     delete: "删除一台或多台服务器前需要验证。删除时系统也会尝试卸载对应的 Agent。",
     agent: "强制更新 Agent 或通过删除服务器卸载 Agent 时需要验证，包括单台操作。",
     token: "创建含写入、删除、执行、管理或服务器敏感读取权限的令牌时需要验证。仅查看节点清单的令牌不触发此项。",
@@ -97,24 +99,24 @@ export function DangerSettings({
     const canSave =
         dirty &&
         !busy &&
-        (!policy.enabled || (policy.actions.length > 0 && (policy.method !== "totp" || bound)))
+        (!policy.enabled || (policy.actions.length > 0 && (policy.method === "password" || bound)))
     const group = (name: "validity" | "method", title: string, choices: string[][]) => (
         <div className="space-y-1.5">
             <span className="text-xs text-muted-foreground">{title}</span>
             <div
                 role="group"
                 aria-label={title}
-                className="flex rounded-lg border bg-background/30 p-1"
+                className="grid grid-cols-3 rounded-lg border bg-background/30 p-1"
             >
                 {choices.map(([key, label]) => (
                     <Button
                         type="button"
                         size="sm"
-                        className="h-8 flex-1 px-2 text-xs"
+                        className="h-8 min-w-0 px-1 text-xs"
                         key={key}
                         variant={policy[name] === key ? "default" : "ghost"}
                         aria-pressed={policy[name] === key}
-                        disabled={busy || (!bound && key === "totp")}
+                        disabled={busy || (!bound && name === "method" && key !== "password")}
                         onClick={() => change({ ...policy, [name]: key })}
                     >
                         {label}
@@ -146,6 +148,7 @@ export function DangerSettings({
                         {group("method", "验证方式", [
                             ["password", "账号密码"],
                             ["totp", "动态码"],
+                            ["password_totp", "账密+动态"],
                         ])}
                         {group("validity", "同类操作有效期", [
                             ["once", "单次"],
@@ -155,7 +158,12 @@ export function DangerSettings({
                     </div>
                     {!bound && (
                         <p className="text-xs text-muted-foreground">
-                            绑定身份验证器后，才可选择动态码。
+                            绑定身份验证器后，才可选择「动态码」或「账密+动态」。
+                        </p>
+                    )}
+                    {bound && policy.method === "password_totp" && (
+                        <p className="text-xs text-muted-foreground">
+                            每次验证需同时输入当前账号密码和 6 位动态码。
                         </p>
                     )}
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -246,7 +254,7 @@ export function DangerSettings({
                                         policy.actions.includes("commands")) && (
                                         <p>开启网页 SSH 或批量执行命令保护后，MCP 不能执行命令。</p>
                                     )}
-                                    {policy.method === "totp" && (
+                                    {policy.method !== "password" && (
                                         <p>
                                             使用动态码时，解绑身份验证器前请先改用密码验证或关闭危险操作二次验证。
                                         </p>

@@ -17,14 +17,24 @@ function context() {
 	const c = {
 		canvas: { width: 0, height: 0 },
 		lineWidth: 1,
+		globalAlpha: 1,
 		strokeStyle: "",
 		clearRect: () => {},
 		setTransform: () => {},
-		fillRect: (...p: number[]) => calls.push(["point", ...p]),
+		fillRect: (...p: number[]) => calls.push(["point", ...p, c.globalAlpha]),
 		beginPath: () => {},
 		moveTo: (...p: number[]) => calls.push(["from", ...p]),
 		lineTo: (...p: number[]) => calls.push(["to", ...p]),
-		stroke: () => calls.push(["stroke", c.lineWidth, c.strokeStyle]),
+		stroke: () => {
+			// Compare the actual colour and opacity of both canvas APIs.
+			const rgba = /^rgba\(([^,]+,[^,]+,[^,]+),(.+)\)$/.exec(c.strokeStyle);
+			calls.push([
+				"stroke",
+				c.lineWidth,
+				rgba ? `rgb(${rgba[1]})` : c.strokeStyle,
+				c.globalAlpha * (rgba ? Math.min(1, Number(rgba[2])) : 1),
+			]);
+		},
 	};
 	return { ctx: c as unknown as NetworkContext, calls };
 }
@@ -151,6 +161,21 @@ describe("network appearance and neighbor search", () => {
 		scene.frame();
 		reference(points, scene.pointer, b.ctx, 320, 240);
 		expect(a.calls).toEqual(b.calls);
+	});
+	it("preserves word boundaries and ignores distant points in folded cells", () => {
+		const a = context(),
+			b = context(),
+			scene = new NetworkScene(a.ctx, 16000, 800, { count: 300, color: "12,34,56" }, seeded());
+		const span = 64 * Math.sqrt(12000);
+		scene.points.forEach((p, i) => {
+			p.x = (i % 3) * span + ((i % 2) ? -1 : 1);
+			p.y = (i % 9) * 40;
+		});
+		const points = structuredClone(scene.points);
+		scene.frame();
+		reference(points, null, b.ctx, 16000, 800);
+		expect(a.calls).toEqual(b.calls);
+		expect(a.ctx.globalAlpha).toBe(1);
 	});
 	it("keeps the full device pixel ratio and safely redraws after resizing", () => {
 		const a = context(),

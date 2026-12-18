@@ -270,6 +270,70 @@ describe("native layout and lifecycle", () => {
 		fireEvent.click(document);
 		expect(document.querySelector(".heart")).toBeNull();
 	});
+	it("releases touch focus before the rocket hides without changing keyboard or context clicks", async () => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+		vi.stubGlobal("scrollY", 950);
+		const focused: boolean[] = [];
+		const scroll = vi.fn(() => { focused.push(document.activeElement === button); });
+		vi.stubGlobal("scrollTo", scroll);
+		const v = mount(config(["fragments"]), <NativeParticleEffects />);
+		await advance();
+		const button = v.getByRole("button", { name: "返回顶部" });
+		button.focus();
+		expect(button).toHaveFocus();
+		fireEvent.click(button, { detail: 1 });
+		expect(focused).toEqual([false]);
+		expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+		button.focus();
+		fireEvent.click(button, { detail: 0 });
+		expect(focused).toEqual([false, true]);
+		expect(fireEvent.contextMenu(button, { button: 2 })).toBe(true);
+		expect(scroll).toHaveBeenCalledTimes(2);
+		vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: fine") }));
+		expect(fireEvent.contextMenu(button, { button: 2 })).toBe(false);
+		expect(scroll).toHaveBeenLastCalledWith({ top: document.documentElement.scrollHeight, behavior: "instant" });
+	});
+	it("reuses finished fragments and stars at the new position and stops idle timers", async () => {
+		const c = config(["fragments", "stars"]);
+		c.features.fragments.count = 2;
+		const v = mount(c, <NativeParticleEffects />);
+		const host = v.container.querySelector("[data-native-particles]")!;
+		await advance(); // Allow the back-to-top button's initial scroll check.
+		expect(vi.getTimerCount()).toBe(0);
+		const burst = async (clientX: number) => {
+			fireEvent.mouseMove(document, { clientX, clientY: 50 });
+			fireEvent.click(document, { clientX, clientY: 90 });
+			await advance();
+			expect(host.children).toHaveLength(3);
+			return Array.from(host.querySelectorAll<HTMLElement>("span"));
+		};
+		const first = await burst(20);
+		expect(first.map((el) => el.className)).toEqual(["nz-cursor-star", "fragment", "fragment"]);
+		for (const node of first) fireEvent.animationEnd(node);
+		expect(host.children).toHaveLength(0);
+		expect(vi.getTimerCount()).toBe(0);
+		const second = await burst(240);
+		expect(second[0]).toBe(first[0]);
+		expect(second[1]).toBe(first[2]);
+		expect(second.map((el) => el.style.left)).toEqual(["250px", "240px", "240px"]);
+		// The fallback also clears effects if the browser cancels their animations.
+		await advance(2600);
+		expect(host.children).toHaveLength(0);
+		expect(vi.getTimerCount()).toBe(0);
+		fireEvent.click(document);
+		v.unmount();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("keeps touch click fragments without generating a mouse trail", async () => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+		const c = config(["fragments", "stars"]);
+		const v = mount(c, <NativeParticleEffects />);
+		fireEvent.mouseMove(document, { clientX: 12, clientY: 25 });
+		fireEvent.click(document, { clientX: 12, clientY: 25 });
+		await advance();
+		expect(v.container.querySelector(".nz-cursor-star")).toBeNull();
+		expect(v.container.querySelectorAll(".fragment")).toHaveLength(c.features.fragments.count);
+	});
  it("applies particle parameters, throttles stars and clears changed effects", async()=>{
   const c=config(["heart","stars"]);
   Object.assign(c.features.heart,{size:24,duration:500,distance:90,randomColor:false,fixedColor:"#123456"});
@@ -408,6 +472,51 @@ describe("native layout and lifecycle", () => {
 		expect(v.container.querySelector('[data-native-snow="weather"] .snowflake')).toBeInTheDocument();
 		expect(v.container.querySelector("[data-snow-cap], [data-landed]")).toBeNull();
 		expect(frame).not.toHaveBeenCalled();
+	});
+	it.each(["iPhone", "Desktop"])("keeps touch snow on CSS and cancels partial desktop animations on %s", (agent) => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+		const c = config(["snow"]);
+		Object.assign(c.features.snow, { count: 1, desktopAccumulation: true });
+		const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate");
+		const cancel = vi.fn();
+		let partial = false;
+		const animate = vi.fn(() => {
+			partial = !partial;
+			if (!partial) throw new Error("Unsupported motion track");
+			return { cancel };
+		});
+		vi.stubGlobal("CSS", { ...window.CSS, supports: () => true });
+		Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
+		try {
+			const v = mount(c, <NativeParticleEffects />);
+			const flake = v.container.querySelector<HTMLElement>(".snowflake")!;
+			expect(flake.style.animationName).toBe("");
+			if (agent === "iPhone") expect(animate).not.toHaveBeenCalled();
+			else expect(cancel).toHaveBeenCalled();
+			expect(animate.mock.calls.length).toBe(cancel.mock.calls.length * 2);
+			v.unmount();
+		} finally {
+			if (original) Object.defineProperty(HTMLElement.prototype, "animate", original);
+			else Reflect.deleteProperty(HTMLElement.prototype, "animate");
+		}
+	});
+	it.each([true, false])("pauses and resumes snow without replacing the flakes (weather=%s)", async (weather) => {
+		const c = config(["snow"]);
+		Object.assign(c.features.snow, { count: 2, interval: 100, desktopAccumulation: weather });
+		const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+		const v = mount(c, <NativeParticleEffects />);
+		await advance(300);
+		const layer = v.container.querySelector("[data-native-snow]")!;
+		const flake = layer.firstElementChild;
+		expect(flake).not.toBeNull();
+		for (const paused of [true, false, true, false]) {
+			hidden.mockReturnValue(paused);
+			fireEvent(document, new Event("visibilitychange"));
+			expect(layer.hasAttribute("data-paused")).toBe(paused);
+			expect(layer.firstElementChild).toBe(flake);
+			expect(layer.children).toHaveLength(2);
+		}
+		expect(vi.getTimerCount()).toBe(0);
 	});
 	it("staggers real snow particles without a React timer and pauses hidden tabs", () => {
 		const c = config(["snow"]);

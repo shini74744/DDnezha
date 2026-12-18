@@ -1,8 +1,20 @@
-import { type CSSProperties, memo, useEffect, useRef, useState } from "react";
-import { handleRocketContextMenu, isDesktopMouse } from "../shared/rocket-scroll";
+import {
+	type CSSProperties,
+	memo,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import { handleRocketContextMenu } from "../shared/rocket-scroll";
 import type { Feature } from "./config";
 import { useAppearance } from "./context";
-import { isTouchDevice, useMedia, usePastScrollThreshold } from "./native-hooks";
+import {
+	isTouchDevice,
+	useMedia,
+	usePastScrollThreshold,
+} from "./native-hooks";
+import { pointerParticles } from "./modules/pointer-particles";
 import { FeatureScope } from "./scope";
 
 export function NativeCanvas({
@@ -33,7 +45,14 @@ export function NativeCanvas({
 		return () => scope.dispose();
 	}, [kind, config]);
 	if (kind === "network")
-		return <div ref={networkHost} data-native-network aria-hidden style={{ display: "contents" }} />;
+		return (
+			<div
+				ref={networkHost}
+				data-native-network
+				aria-hidden
+				style={{ display: "contents" }}
+			/>
+		);
 	return (
 		<canvas
 			ref={canvas}
@@ -48,14 +67,6 @@ export function NativeCanvas({
 		/>
 	);
 }
-type Particle = {
-	id: number;
-	className: string;
-	text?: string;
-	style: CSSProperties;
-	expires: number;
-};
-
 function PointerParticles({
 	heart,
 	fragments,
@@ -65,162 +76,65 @@ function PointerParticles({
 	fragments: Feature;
 	stars: Feature;
 }) {
-	const [particles, setParticles] = useState<Particle[]>([]),
-		serial = useRef(0);
+	const host = useRef<HTMLDivElement>(null);
 	useEffect(() => {
-		const pending: Particle[] = [];
-		let frame = 0, lastStar = -Infinity;
-        setParticles([]);
-		const flush = () => {
-			frame = 0;
-			const batch = pending.splice(0);
-			setParticles((old) =>
-				old
-					.filter((p) => p.expires > Date.now())
-					.concat(batch)
-					.slice(-240),
-			);
-		};
-		const add = (p: Omit<Particle, "id">) => {
-			pending.push({ ...p, id: serial.current++ });
-            if (pending.length > 240) pending.shift();
-			if (!frame) frame = requestAnimationFrame(flush);
-		};
-		const click = (e: MouseEvent) => {
-			const now = Date.now();
-			if (heart.enabled)
-				add({
-					className: "heart",
-					expires: now + heart.duration + 100,
-					style: {
-						left: e.clientX - heart.size / 2,
-						top: e.clientY - heart.size / 2,
-						"--heart-size": heart.size + "px",
-                        "--heart-duration": heart.duration + "ms",
-                        "--heart-distance": heart.distance + "px",
-                        backgroundColor: !heart.randomColor ? heart.fixedColor :
-							"rgb(" +
-							[0, 0, 0].map(() => Math.floor(Math.random() * 255)).join(",") +
-							")",
-					} as CSSProperties,
-				});
-			if (fragments.enabled)
-				for (let i = 0; i < fragments.count; i++) {
-					const angle = Math.random() * Math.PI * 2,
-						distance = Math.random() * 200 + 50;
-					add({
-						className: "fragment",
-						expires: now + 1600,
-						style: {
-							left: e.clientX,
-							top: e.clientY,
-							"--dx": `${Math.cos(angle) * distance}px`,
-							"--dy": `${Math.sin(angle) * distance}px`,
-							"--angle": `${Math.random() * 720}deg`,
-						} as CSSProperties,
-					});
-				}
-		};
-		const move = (e: MouseEvent) => {
-			if (
-				!stars.enabled ||
-                Date.now() - lastStar < stars.interval ||
-				isTouchDevice()
-			)
-				return;
-			lastStar = Date.now();
-            add({
-				className: "nz-cursor-star",
-				text: "*",
-				expires: Date.now() + stars.duration + 100,
-				style: {
-					left: e.clientX + 10,
-					top: e.clientY + 10,
-					color: stars.palette[Math.floor(Math.random() * stars.palette.length)],
-                    "--star-size": stars.size + "px",
-                    "--star-duration": stars.duration + "ms",
-                    "--star-distance": stars.distance + "px",
-					"--dx": `${(Math.random() < 0.5 ? -1 : 1) * Math.random() * stars.spread}px`,
-				} as CSSProperties,
-			});
-		};
-		if (heart.enabled || fragments.enabled)
-			document.addEventListener("click", click);
-		if (stars.enabled)
-			document.addEventListener("mousemove", move, { passive: true });
-		// Expiry is a fallback for cancelled/disabled CSS animations and background tabs.
-		const cleanup = setInterval(
-			() =>
-				setParticles((old) =>
-					old.some((p) => p.expires <= Date.now())
-						? old.filter((p) => p.expires > Date.now())
-						: old,
-				),
-			500,
-		);
-		return () => {
-			document.removeEventListener("click", click);
-			document.removeEventListener("mousemove", move);
-			cancelAnimationFrame(frame);
-			clearInterval(cleanup);
-		};
+		if (host.current)
+			return pointerParticles(host.current, heart, fragments, stars);
 	}, [heart, fragments, stars]);
 	return (
 		<div
+			ref={host}
 			className="nz-native-particles js-cursor-container"
 			data-native-particles
 			aria-hidden
-		>
-			{particles.map((p) => (
-				<span
-					key={p.id}
-					className={p.className}
-					style={p.style}
-					onAnimationEnd={() =>
-						setParticles((old) => old.filter((item) => item.id !== p.id))
-					}
-				>
-					{p.text}
-				</span>
-			))}
-		</div>
+		/>
 	);
 }
 
-function ClassicSnow({ count, interval }: { count: number; interval: number }) {
-	const [flakes, setFlakes] = useState<Particle[]>([]);
+function ClassicSnow({
+	count,
+	interval,
+	paused,
+}: {
+	count: number;
+	interval: number;
+	paused: boolean;
+}) {
+	const [visible, setVisible] = useState(0);
 	useEffect(() => {
-		setFlakes([]);
 		if (count <= 0) return;
 		let number = 0;
 		const timer = setInterval(() => {
-			// Spread even the first few flakes across the middle, near and far planes.
-			const depth = (((number + 1) % 3) + Math.random()) / 3;
-			const flake: Particle = {
-				id: number++,
-				className: "snowflake",
-				expires: Infinity,
-				text: ["✼", "✽", "❄"][Math.floor(Math.random() * 3)],
-				style: {
-					...snowMotion(depth),
-					"--snow-scale": (10 + 20 * depth ** 1.5) / 30,
-					"--snow-alpha": 0.34 + depth * 0.6,
-				} as CSSProperties,
-			};
-			setFlakes((old) => [...old, flake]);
+			setVisible(++number);
 			if (number >= count) clearInterval(timer);
 		}, interval);
 		return () => clearInterval(timer);
 	}, [count, interval]);
 	return (
-		<div className="nz-native-particles" data-native-snow="classic" aria-hidden>
-			{flakes.map((p) => (
-				<span key={p.id} className={p.className} style={p.style}>
-					{p.text}
-				</span>
+		<div
+			className="nz-native-particles"
+			data-native-snow="classic"
+			data-paused={paused || undefined}
+			aria-hidden
+		>
+			{Array.from({ length: visible }, (_, i) => (
+				<Snowflake key={i} classicIndex={i} delay={0} paused={paused} />
 			))}
 		</div>
 	);
+}
+
+function makeClassicFlake(index: number) {
+	// Spread even the first few flakes across the middle, near and far planes.
+	const depth = (((index + 1) % 3) + Math.random()) / 3;
+	return {
+		text: ["✼", "✽", "❄"][Math.floor(Math.random() * 3)],
+		style: {
+			...snowMotion(depth),
+			"--snow-scale": (10 + 20 * depth ** 1.5) / 30,
+			"--snow-alpha": 0.34 + depth * 0.6,
+		},
+	};
 }
 
 function snowMotion(depth: number) {
@@ -242,42 +156,149 @@ function snowMotion(depth: number) {
 function makeFlake() {
 	const depth = Math.random();
 	const size = 5 + 20 * depth ** 2;
-	const cell = depth > 0.93 ? 5 : depth > 0.8 ? 4 : Math.floor(Math.random() * 4);
+	const cell =
+		depth > 0.93 ? 5 : depth > 0.8 ? 4 : Math.floor(Math.random() * 4);
 	return {
 		...snowMotion(depth),
 		"--snow-cell": `${cell * 20}%`,
 		"--snow-scale": size / 48,
 		"--snow-alpha": cell === 5 ? 0.54 : 0.54 + depth * 0.42,
-	} as CSSProperties;
+	};
 }
 
-const Snowflake = memo(function Snowflake({ delay }: { delay: number }) {
-	const [style] = useState(makeFlake);
+// Resolve the same three CSS tracks once per flake. Keep vh in the end
+// position so resizing the viewport doesn't restart the motion.
+function animateSnow(
+	node: HTMLElement,
+	style: ReturnType<typeof makeClassicFlake>["style"],
+	delay: number,
+) {
+	const tracks: Animation[] = [];
+	if (
+		!node.animate ||
+		!window.CSS?.supports?.("translate", "0 1px") ||
+		!CSS.supports("rotate", "x 1deg")
+	)
+		return tracks;
+	const wind = parseFloat(style["--snow-wind"]),
+		sway = parseFloat(style["--snow-sway"]),
+		tilt = parseFloat(style["--snow-tilt"]),
+		scale = style["--snow-scale"],
+		opacity = style["--snow-alpha"];
+	const base = { delay, iterations: Infinity };
+	const alternate = {
+		...base,
+		direction: "alternate",
+		easing: "ease-in-out",
+	} as const;
+	node.style.animationName = "none";
+	try {
+		tracks.push(
+			node.animate(
+				[
+					{ translate: `${-wind}px 0`, opacity: 0 },
+					{ offset: 0.06, opacity },
+					{ offset: 0.93, opacity },
+					{ translate: `${wind}px calc(100vh + 96px)`, opacity: 0 },
+				],
+				{ ...base, duration: parseFloat(style["--snow-time"]) * 1000 },
+			),
+		);
+		tracks.push(
+			node.animate(
+				[
+					{
+						transform: `translate3d(${-sway}px, 3px, 0) rotate(-25deg) scale(${scale})`,
+					},
+					{
+						transform: `translate3d(${sway}px, -4px, 0) rotate(${style["--snow-spin"]}) scale(${scale})`,
+					},
+				],
+				{ ...alternate, duration: parseFloat(style["--snow-period"]) * 1000 },
+			),
+		);
+		tracks.push(
+			node.animate(
+				[{ rotate: `x ${tilt}deg` }, { rotate: `x ${-0.84 * tilt}deg` }],
+				{ ...alternate, duration: parseFloat(style["--snow-roll"]) * 1000 },
+			),
+		);
+	} catch {
+		// A partial implementation must not run half a track over the CSS fallback.
+		for (const track of tracks) track.cancel();
+		tracks.length = 0;
+		node.style.removeProperty("animation-name");
+	}
+	return tracks;
+}
+
+const Snowflake = memo(function Snowflake({
+	classicIndex,
+	delay,
+	paused,
+}: {
+	classicIndex?: number;
+	delay: number;
+	paused: boolean;
+}) {
+	const [{ style, text }] = useState(() =>
+		classicIndex === undefined
+			? { style: makeFlake(), text: undefined }
+			: makeClassicFlake(classicIndex),
+	);
+	const ref = useRef<HTMLSpanElement>(null);
+	const tracks = useRef<Animation[]>([]);
+	useLayoutEffect(() => {
+		const node = ref.current;
+		// Touch scrolling was smoother with CSS tracks. This only selects the
+		// animation engine, never the configured snow style or count.
+		if (!node || isTouchDevice()) return;
+		const running = animateSnow(node, style, delay);
+		tracks.current = running;
+		return () => {
+			for (const track of running) track.cancel();
+			node.style.removeProperty("animation-name");
+		};
+	}, [style, delay]);
+	useLayoutEffect(() => {
+		for (const track of tracks.current) {
+			if (paused) track.pause();
+			else if (track.playState === "paused") track.play();
+		}
+	}, [paused, delay]);
 	return (
 		<span
+			ref={ref}
 			className="snowflake"
 			style={{ ...style, animationDelay: `${delay}ms` }}
-		/>
+		>
+			{text}
+		</span>
 	);
 });
 
 function Snow({ config }: { config: Feature }) {
 	const mobile = useMedia("(max-width:768px)");
-	// Keep the saved per-device keys. They now select the falling sprite style only.
-	const natural = mobile ? (config.mobileAccumulation ?? true) : config.desktopAccumulation;
-	return natural
-		? <WeatherSnow config={config} mobile={mobile} />
-		: <ClassicSnow count={mobile ? config.mobileCount : config.count} interval={config.interval} />;
-}
-
-function WeatherSnow({ config, mobile }: { config: Feature; mobile: boolean }) {
 	const count = mobile ? config.mobileCount : config.count;
+	// Keep the saved per-device keys. They now select the falling sprite style only.
+	const natural = mobile
+		? (config.mobileAccumulation ?? true)
+		: config.desktopAccumulation;
 	const [paused, setPaused] = useState(() => document.hidden);
 	useEffect(() => {
 		const update = () => setPaused(document.hidden);
 		document.addEventListener("visibilitychange", update);
 		return () => document.removeEventListener("visibilitychange", update);
 	}, []);
+	if (!natural)
+		return (
+			<ClassicSnow
+				key={`${count}-${config.interval}`}
+				count={count}
+				interval={config.interval}
+				paused={paused}
+			/>
+		);
 	return (
 		<div
 			className="nz-native-particles"
@@ -292,7 +313,7 @@ function WeatherSnow({ config, mobile }: { config: Feature; mobile: boolean }) {
 			aria-hidden
 		>
 			{Array.from({ length: count }, (_, i) => (
-				<Snowflake key={i} delay={(i + 1) * config.interval} />
+				<Snowflake key={i} delay={(i + 1) * config.interval} paused={paused} />
 			))}
 		</div>
 	);
@@ -308,13 +329,15 @@ function BackToTop({ atlas }: { atlas: boolean }) {
 			hidden={!visible}
 			onContextMenu={handleRocketContextMenu}
 			onClick={(event) => {
-				// Hiding the focused rocket mid-scroll can interrupt smooth scrolling.
-				if (event.detail > 0 && isDesktopMouse(event)) event.currentTarget.blur();
+				// Hiding a focused button can interrupt touch and mouse scrolling.
+				// Keep keyboard focus for non-pointer activation.
+				if (event.detail > 0) event.currentTarget.blur();
 				window.scrollTo({
 					top: 0,
-					behavior: atlas || matchMedia("(prefers-reduced-motion: reduce)").matches
-						? "instant"
-						: "smooth",
+					behavior:
+						atlas || matchMedia("(prefers-reduced-motion: reduce)").matches
+							? "instant"
+							: "smooth",
 				});
 			}}
 		>
@@ -322,24 +345,31 @@ function BackToTop({ atlas }: { atlas: boolean }) {
 		</button>
 	);
 }
-export function NativeParticleEffects({ atlas = false }: { atlas?: boolean } = {}) {
+export function NativeParticleEffects({
+	atlas = false,
+}: {
+	atlas?: boolean;
+} = {}) {
 	const { features: f } = useAppearance();
- const reduced = useMedia("(prefers-reduced-motion: reduce)");
+	const reduced = useMedia("(prefers-reduced-motion: reduce)");
 	return (
 		<>
 			{!reduced && f.network.enabled && !isTouchDevice() && (
 				<NativeCanvas kind="network" config={f.network} />
 			)}
-			{!reduced && f.sakura.enabled && <NativeCanvas kind="sakura" config={f.sakura} />}
-			{!reduced && f.snow.enabled && <Snow config={f.snow} />}
-			{!reduced && (f.heart.enabled || f.fragments.enabled || f.stars.enabled) && (
-				<PointerParticles
-					key={[f.heart.enabled, f.fragments.enabled, f.stars.enabled].join()}
-					heart={f.heart}
-					fragments={f.fragments}
-					stars={f.stars}
-				/>
+			{!reduced && f.sakura.enabled && (
+				<NativeCanvas kind="sakura" config={f.sakura} />
 			)}
+			{!reduced && f.snow.enabled && <Snow config={f.snow} />}
+			{!reduced &&
+				(f.heart.enabled || f.fragments.enabled || f.stars.enabled) && (
+					<PointerParticles
+						key={[f.heart.enabled, f.fragments.enabled, f.stars.enabled].join()}
+						heart={f.heart}
+						fragments={f.fragments}
+						stars={f.stars}
+					/>
+				)}
 			{f.fragments.enabled && <BackToTop atlas={atlas} />}
 		</>
 	);

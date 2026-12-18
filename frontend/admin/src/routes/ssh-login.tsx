@@ -1,10 +1,11 @@
 import { useAdminConfirm } from "@/components/ui/admin-confirm"
 import { useEffect, useMemo, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import { SSHSecurityEntry } from "@/components/ssh-security-entry"
 import useSWR from "swr"
 import { Shield, ArrowLeft, RefreshCw, Search } from "lucide-react"
 import { toast } from "sonner"
-import { fetcher, FetcherMethod, swrFetcher } from "@/api/api"
+import { fetcher, FetcherMethod, ViewExpiredError } from "@/api/api"
 import { useSSHRead } from "@/hooks/use-ssh-read"
 import { SSHListPager } from "@/components/ssh-list-pager"
 import { Button } from "@/components/ui/button"
@@ -42,11 +43,20 @@ const stateText = (row: Row) => {
 }
 const stateClass=(row:Row)=>stateText(row)==="监测中"?"text-emerald-600 dark:text-emerald-400":"text-muted-foreground"
 export default function SSHLoginPage() {
- const ask = useAdminConfirm()
  const { profile } = useAuth()
- const admin = profile?.role === 0
+ const location = useLocation()
+ if (profile?.role !== 0) return <p className="p-4">仅管理员可以管理 SSH 安全设置。</p>
+ return <SSHSecurityEntry key={profile.id+":"+location.key} user={profile.id}>
+  {ticket => <SSHSettings ticket={ticket}/>}
+ </SSHSecurityEntry>
+}
+
+function SSHSettings({ticket}:{ticket:string}) {
+ const ask = useAdminConfirm()
+ const navigate = useNavigate()
  const { notifierGroup } = useNotification()
- const { data, error, isLoading, mutate } = useSWR<Row[]>(admin ? "/api/v1/ssh-login?summary=1" : null, swrFetcher, { refreshInterval: 10000 })
+ const { data, error, isLoading, mutate } = useSWR<Row[]>("/api/v1/ssh-login?summary=1",
+  path => fetcher<Row[]>(FetcherMethod.GET,path,undefined,undefined,{ticket,view:true}), { refreshInterval: 10000, shouldRetryOnError: e => !(e instanceof ViewExpiredError) })
  const [activeTab,setActiveTab]=useState("settings")
  const [selected, setSelected] = useState<number | null>(null)
  const [search, setSearch] = useState("")
@@ -68,10 +78,16 @@ export default function SSHLoginPage() {
 
  const row = data?.find(r => r.id === selected)
  const rows = useMemo(() => (data || []).filter(r => [r.name, r.id, r.ip?.ipv4_addr, r.ip?.ipv6_addr].join(" ").toLowerCase().includes(search.trim().toLowerCase())), [data, search])
- const eventsKey=admin&&selected&&activeTab==="records"?`/api/v1/ssh-login/${selected}/events`:null
- const {data:events,error:eventsError,loading:eventsLoading,refresh:refreshEvents}=useSSHRead<Event[]>(eventsKey,String(selected))
- const bansKey=admin&&selected&&activeTab==="bans"?"/api/v1/ssh-login/"+selected+"/bans?page="+banPage+"&page_size="+banSize+"&search="+encodeURIComponent(debouncedBanSearch):null
- const {data:bans,error:bansError,loading:bansLoading,current:bansCurrent,refresh:refreshBans}=useSSHRead<BanPage>(bansKey,selected+"|"+debouncedBanSearch)
+ const eventsKey=selected&&activeTab==="records"?`/api/v1/ssh-login/${selected}/events`:null
+ const {data:events,error:eventsError,loading:eventsLoading,refresh:refreshEvents}=useSSHRead<Event[]>(eventsKey,String(selected),ticket)
+ const bansKey=selected&&activeTab==="bans"?"/api/v1/ssh-login/"+selected+"/bans?page="+banPage+"&page_size="+banSize+"&search="+encodeURIComponent(debouncedBanSearch):null
+ const {data:bans,error:bansError,loading:bansLoading,current:bansCurrent,refresh:refreshBans}=useSSHRead<BanPage>(bansKey,selected+"|"+debouncedBanSearch,ticket)
+ const expired = [error,eventsError,bansError].some(e=>e instanceof ViewExpiredError)
+ useEffect(()=>{
+  if (!expired) return
+  toast.error("SSH 安全验证已过期，请重新进入")
+  void navigate("/dashboard",{replace:true})
+ },[expired,navigate])
  const manualFiltered=useMemo(()=>(row?.policy.block_ips||[]).filter(ip=>ip.toLowerCase().includes(manualSearch.trim().toLowerCase())),[row?.policy.block_ips,manualSearch])
  const actualManualPage=Math.min(manualPage,Math.max(1,Math.ceil(manualFiltered.length/manualSize)))
  const manualItems=manualFiltered.slice((actualManualPage-1)*manualSize,actualManualPage*manualSize)
@@ -134,7 +150,7 @@ export default function SSHLoginPage() {
   }catch(e){toast.error(e instanceof Error?e.message:"移除失败")}
   finally{setSaving(false)}
  }
- if (!admin) return <p className="p-4">仅管理员可以管理 SSH 安全设置。</p>
+ if (expired) return null
  return <div className="min-w-0 px-3 pb-8">
   <div data-testid="ssh-page-toolbar" className="my-4 flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
    <Button variant="outline" size="sm" asChild><Link to="/dashboard" aria-label="返回服务器列表"><ArrowLeft className="h-4 w-4 sm:mr-1"/><span className="hidden sm:inline">服务器列表</span></Link></Button>

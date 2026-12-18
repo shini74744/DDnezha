@@ -418,7 +418,7 @@
 .nz-native-particles[data-native-snow="weather"][data-paused],
 [data-native-snow="weather"][data-paused]::before,
 [data-native-snow="weather"][data-paused]::after,
-[data-native-snow="weather"][data-paused] > .snowflake {
+[data-native-snow][data-paused] > .snowflake {
 	animation-play-state: paused;
 }
 @keyframes nz-snow-fall {

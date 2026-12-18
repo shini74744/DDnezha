@@ -34,7 +34,7 @@ async function setup(page: Page) {
     data = {items:Array.from({length:Math.min(size,Math.max(0,total-(actual-1)*size))},(_,i)=>({ip:search||"198.18."+Math.floor(((actual-1)*size+i)/256)+"."+(((actual-1)*size+i)%256),banned_at:Date.now(),expires_at:-1})),total,page:actual,page_size:size,complete:true,observed_at:Date.now()}
    }
   }
-  await route.fulfill({json:{success:true,data}}).catch(()=>{})
+  await route.fulfill({json:{success:true,data:path==="/api/v1/ssh-login/prepare"?{ticket:""}:data}}).catch(()=>{})
  })
  await page.goto("/dashboard/ssh-login")
  await page.getByRole("button",{name:/测试服务器1/}).click()

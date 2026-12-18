@@ -1,6 +1,7 @@
 import "./dashboard-appearance.css";
 import { handleRocketContextMenu } from "@appearance/shared/rocket-scroll";
-import {createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode,type CSSProperties} from "react";
+import { createParticlePool } from "@appearance/shared/particle-pool";
+import {createContext,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {normalizeDashboard,dashboardDefaults,type DashboardAppearance,type DashboardFeature} from "@appearance/admin/settings/dashboard-appearance";
 const Context=createContext<DashboardAppearance>(dashboardDefaults());
 export const useDashboardAppearance=()=>useContext(Context);
@@ -61,12 +62,11 @@ export function dashboardCSS(c:DashboardAppearance){
  if(a.enabled&&a.hideFooter)css+="html[data-nz-dashboard] #root footer{display:none!important}";
  return css;
 }
-type Particle={id:number;x:number;y:number;dx:number;dy:number;angle:number;color:string;word?:string};
 const words=["❤富强❤","❤民主❤","❤文明❤","❤和谐❤","❤自由❤","❤平等❤","❤公正❤","❤法治❤","❤爱国❤","❤敬业❤","❤诚信❤","❤友善❤"];
 function DashboardDecorations(){
  const config=useContext(Context),f=useDashboardFeature("effects"),font=useDashboardFeature("font");
- const [particles,setParticles]=useState<Particle[]>([]),[showTop,setShowTop]=useState(false);
- const serial=useRef(0),wordIndex=useRef(0);
+ const [showTop,setShowTop]=useState(false);
+ const particleHost=useRef<HTMLDivElement>(null),wordIndex=useRef(0);
  useEffect(()=>{
   if(!config.enabled)return;
   const root=document.documentElement,previous=root.getAttribute("data-nz-dashboard");
@@ -78,21 +78,36 @@ function DashboardDecorations(){
   const link=document.createElement("link");link.rel="stylesheet";link.href=font.cssUrl;link.dataset.nzDashboardFont="true";document.head.append(link);
   return()=>link.remove();
  },[font.enabled,font.cssUrl]);
- useEffect(()=>{
-  setParticles([]);if(!f.enabled||!f.clickEffect)return;
-  const timers=new Set<ReturnType<typeof setTimeout>>();
-  const click=(event:MouseEvent)=>{
-   if(event.target instanceof Element&&event.target.closest('a,button,input,textarea,select,option,label,[role=button],[role=menuitem],[role=option],[contenteditable=true]'))return;
-   const batch:Particle[]=[];
-   const make=(word?:string):Particle=>({id:++serial.current,x:event.clientX,y:event.clientY,dx:(Math.random()-.5)*290,dy:(Math.random()-.5)*290,angle:Math.random()*720-360,color:"hsl("+Math.floor(Math.random()*360)+",80%,65%)",word});
-   if(f.shatter)for(let i=0;i<f.shatterCount;i++)batch.push(make());
-   if(f.clickWord)batch.push(make(words[wordIndex.current++%words.length]));
-   setParticles(old=>old.slice(-400).concat(batch));
-   const ids=new Set(batch.map(p=>p.id)),timer=setTimeout(()=>{timers.delete(timer);setParticles(old=>old.filter(p=>!ids.has(p.id)))},1600);timers.add(timer);
+ useEffect(() => {
+  const host = particleHost.current;
+  if (!host || !f.enabled || !f.clickEffect || (!f.shatter && !f.clickWord)) return;
+  const count = f.shatter ? f.shatterCount : 0;
+  // As before, keep at most 400 older particles plus the newest click.
+  const pool = createParticlePool(host, 400 + count + Number(f.clickWord));
+  const click = (event: MouseEvent) => {
+   if (event.target instanceof Element && event.target.closest('a,button,input,textarea,select,option,label,[role=button],[role=menuitem],[role=option],[contenteditable=true]')) return;
+   const expires = Date.now() + 1600;
+   const make = (kind: "nz-dashboard-shatter" | "nz-dashboard-word") => {
+    const node = pool.add(kind, event.clientX, event.clientY, expires);
+    const { style } = node;
+    style.setProperty("--nz-dx", `${(Math.random() - .5) * 290}px`);
+    style.setProperty("--nz-dy", `${(Math.random() - .5) * 290}px`);
+    style.setProperty("--nz-angle", `${Math.random() * 720 - 360}deg`);
+    style.color = `hsl(${Math.floor(Math.random() * 360)},80%,65%)`;
+    return node;
+   };
+   for (let i = 0; i < count; i++) make("nz-dashboard-shatter");
+   if (f.clickWord) {
+    const word = make("nz-dashboard-word");
+    word.textContent = words[wordIndex.current++ % words.length];
+   }
   };
-  document.addEventListener("click",click,{passive:true});
-  return()=>{document.removeEventListener("click",click);for(const timer of timers)clearTimeout(timer)};
- },[f.enabled,f.clickEffect,f.shatter,f.shatterCount,f.clickWord]);
+  document.addEventListener("click", click, { passive: true });
+  return () => {
+   document.removeEventListener("click", click);
+   pool.dispose();
+  };
+ }, [f.enabled, f.clickEffect, f.shatter, f.shatterCount, f.clickWord]);
  const scrollables=()=>Array.from(document.querySelectorAll<HTMLElement>('main,[data-radix-scroll-area-viewport]')).filter(el=>el.scrollHeight>el.clientHeight+30);
  useEffect(()=>{
   if(!f.enabled||!f.backToTop){setShowTop(false);return}
@@ -103,7 +118,9 @@ function DashboardDecorations(){
  if(!config.enabled)return null;
  return <>
   <style data-nz-dashboard-style>{dashboardCSS(config)}</style>
-  {f.enabled&&particles.map(p=><span key={p.id} aria-hidden className={p.word?"nz-dashboard-word":"nz-dashboard-shatter"} style={{left:p.x,top:p.y,color:p.color,"--nz-dx":p.dx+"px","--nz-dy":p.dy+"px","--nz-angle":p.angle+"deg"} as CSSProperties} onAnimationEnd={()=>setParticles(old=>old.filter(x=>x.id!==p.id))}>{p.word}</span>)}
+  {f.enabled && f.clickEffect && (f.shatter || f.clickWord) && (
+   <div ref={particleHost} data-nz-dashboard-effects aria-hidden style={{ display: "contents" }} />
+  )}
   {f.enabled&&f.backToTop&&<button id="nz-dashboard-back-top" type="button" aria-label="返回顶部" title="返回顶部" className={showTop?"nz-show":""} style={{right:f.backToTopRight,bottom:f.backToTopBottom,backdropFilter:"blur("+config.features.appearance.blur+")",WebkitBackdropFilter:"blur("+config.features.appearance.blur+")"}}
    onContextMenu={(event) => handleRocketContextMenu(event, scrollables)}
    onClick={()=>{const behavior=matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";window.scrollTo({top:0,behavior});scrollables().forEach(el=>el.scrollTo({top:0,behavior}))}}>{f.backToTopIcon||"🚀"}</button>}

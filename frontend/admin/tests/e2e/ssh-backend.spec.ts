@@ -15,7 +15,7 @@ for (const width of [320,390,1440]) for (const dark of [false,true]) test("SSH b
    if(route.request().method()==="PUT"){const f=route.request().postDataJSON();writes.push(f);row.policy={...f.policy,revision:row.policy.revision+1};row.status.message="正在安装 Fail2ban，原防护保持运行"}
    data=[row]
   }
-  await route.fulfill({json:{success:true,data}})
+  await route.fulfill({json:{success:true,data:path==="/api/v1/ssh-login/prepare"?{ticket:""}:data}})
  })
  await page.goto("/dashboard/ssh-login",{waitUntil:"domcontentloaded"})
  await page.getByRole("button",{name:/香港测试服务器/}).click()
@@ -40,7 +40,7 @@ test("Legacy Agent cannot silently apply Fail2ban as native",async({page})=>{
  await page.route("**/api/v1/**",async route=>{
   const path=new URL(route.request().url()).pathname
   const data=path.endsWith("/profile")?{id:1,username:"admin",role:0}:path.endsWith("/setting")?{config:{language:"zh-CN"}}:path.endsWith("/ssh-login")?[{id:1,name:"旧版 Agent",policy:{enabled:false,ports:[22],allowlist:[],block_ips:[],revision:0},status:{updated_at:0}}]:[]
-  await route.fulfill({json:{success:true,data}})
+  await route.fulfill({json:{success:true,data:path==="/api/v1/ssh-login/prepare"?{ticket:""}:data}})
  })
  await page.goto("/dashboard/ssh-login",{waitUntil:"domcontentloaded"})
  await page.getByRole("button",{name:/旧版 Agent/}).click()
