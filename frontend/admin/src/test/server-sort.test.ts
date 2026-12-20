@@ -36,6 +36,21 @@ describe("server position input", () => {
 })
 
 describe("server sort search", () => {
+    it("matches skipped characters, mixed-width text and unordered terms without re-ranking", () => {
+        const rows = [
+            { id: 102, name: "台湾HINET家宽母鸡1" },
+            { id: 12, name: "TW Hinet动态家宽-台湾前置1" },
+            { id: 32, name: "台湾落地解锁" },
+        ] as ModelServer[]
+        const ids = (query: string) => filterSortableServers(rows, query).map(row => row.server.id)
+        expect(ids("台宽母")).toEqual([102])
+        expect(ids("  家宽　台湾 ")).toEqual([102, 12])
+        expect(ids("台湾 ＨＮＴ")).toEqual([102, 12])
+        expect(ids("台湾 １２")).toEqual([12])
+        expect(ids("台台")).toEqual([])
+        expect(ids("宽母台")).toEqual([])
+        expect(ids(".*")).toEqual([])
+    })
     const rows = [
         { id: 91, name: "HK-Taiwan 物理机" },
         { id: 17, name: "普通节点" },

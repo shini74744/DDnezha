@@ -24,8 +24,8 @@ import {
 import { IconButton } from "@/components/xui/icon-button"
 import { useServerOrderDrag } from "@/hooks/use-server-order-drag"
 import { ModelServer } from "@/types"
-import { ArrowDown, ArrowUp, GripVertical, ListRestart, Search, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, ListRestart, LocateFixed, Search, X } from "lucide-react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { KeyedMutator } from "swr"
@@ -58,11 +58,39 @@ export function moveServerToPosition(current: ModelServer[], id: number, positio
     return reorderServers(current, id, current[position - 1].id, from < position - 1)
 }
 
+// The grip is pointer-driven. Prevent a native fling from swallowing the next
+// tap after a drag, without intercepting scrolls anywhere else on the row.
+function bindGripTouch(grip: HTMLSpanElement | null) {
+    if (!grip) return
+    const start = (event: TouchEvent) => {
+        if (event.touches.length === 1 && event.cancelable) event.preventDefault()
+    }
+    grip.addEventListener("touchstart", start, { passive: false })
+    return () => grip.removeEventListener("touchstart", start)
+}
+
+function matchesName(name: string, term: string) {
+    if (name.includes(term)) return true
+    // Keep numeric searches contiguous so 12 does not match 102.
+    if (/^\d+$/.test(term)) return false
+    let offset = 0
+    for (const char of term) {
+        const found = name.indexOf(char, offset)
+        if (found < 0) return false
+        offset = found + char.length
+    }
+    return true
+}
+
 export function filterSortableServers(current: ModelServer[], search: string) {
-    const query = search.trim().toLowerCase()
-    return current.map((server, index) => ({ server, index })).filter(({ server }) =>
-        !query || server.name.toLowerCase().includes(query) || String(server.id).includes(query),
-    )
+    const terms = search.normalize("NFKC").toLowerCase().split(/\s+/).filter(Boolean)
+    const rows = current.map((server, index) => ({ server, index }))
+    if (!terms.length) return rows
+    return rows.filter(({ server }) => {
+        const name = (server.name ?? "").normalize("NFKC").toLowerCase()
+        const id = String(server.id)
+        return terms.every(term => id.includes(term) || matchesName(name, term))
+    })
 }
 
 function ServerPositionInput({ server, total, busy, onMove }: {
@@ -125,14 +153,85 @@ function ServerPositionInput({ server, total, busy, onMove }: {
     </div>
 }
 
+const SortRowDetails = memo(function SortRowDetails({
+    server, index, total, busy, showLocate, located, onLocate, onMove,
+}: {
+    server: ModelServer
+    index: number
+    total: number
+    busy: boolean
+    showLocate: boolean
+    located: boolean
+    onLocate: (id: number, showAll: boolean) => void
+    onMove: (id: number, position: number) => void
+}) {
+    const { t } = useTranslation()
+    return (
+        <>
+            <div className="min-w-0 flex-1">
+                <span className="break-all font-medium">{server.name}</span>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span>ID {server.id}</span>
+                    {showLocate && (
+                        <Button type="button" variant="ghost" size="sm"
+                            className="-my-1 h-6 gap-1 rounded-md bg-primary/5 px-1.5 text-xs font-medium text-primary hover:bg-primary/15 hover:text-primary max-sm:h-7"
+                            disabled={busy}
+                            aria-label={t("ServerSortLocateName", { name: server.name, id: server.id })}
+                            onClick={() => onLocate(server.id, true)}>
+                            <LocateFixed aria-hidden="true" className="h-3.5 w-3.5" />
+                            {t("ServerSortLocate")}
+                        </Button>
+                    )}
+                    {located && <LocateFixed aria-hidden="true" className="h-3.5 w-3.5 text-primary" />}
+                </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 max-sm:col-span-2 max-sm:col-start-2 max-sm:justify-start max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11">
+                <ServerPositionInput server={server} total={total} busy={busy}
+                    onMove={position => onMove(server.id, position)}/>
+                <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9"
+                    draggable={false}
+                    disabled={busy || index === 0}
+                    aria-label={t("ServerMoveUp", { name: server.name })}
+                    title={t("ServerMoveUp", { name: server.name })}
+                    onClick={() => onMove(server.id, index)}
+                >
+                    <ArrowUp className="h-4 w-4" />
+                </Button>
+                <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9"
+                    draggable={false}
+                    disabled={busy || index === total - 1}
+                    aria-label={t("ServerMoveDown", { name: server.name })}
+                    title={t("ServerMoveDown", { name: server.name })}
+                    onClick={() => onMove(server.id, index + 2)}
+                >
+                    <ArrowDown className="h-4 w-4" />
+                </Button>
+            </div>
+        </>
+    )
+})
+
 export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
     const { t } = useTranslation()
     const [open, setOpen] = useState(false)
     const [ordered, setOrdered] = useState<ModelServer[]>(servers)
     const [originalIDs, setOriginalIDs] = useState<number[]>([])
     const [search, setSearch] = useState("")
+    const [locatedID, setLocatedID] = useState<number | null>(null)
+    const scrollTarget = useRef<number | null>(null)
     const searchRef = useRef<HTMLInputElement>(null)
-    const visibleServers = filterSortableServers(ordered, search)
+    const filtered = locatedID === null && search.trim() !== ""
+    const matches = useMemo(() => {
+        if (!filtered) return null
+        return new Set(filterSortableServers(ordered, search).map(row => row.server.id))
+    }, [ordered, filtered, search])
+    const visibleCount = matches?.size ?? ordered.length
     const [saving, setSaving] = useState(false)
     const [reassigning, setReassigning] = useState(false)
     const submitting = useRef(false)
@@ -143,6 +242,26 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
     })
     const interactionBusy = busy || drag.preview !== null
 
+    // Center only on an explicit jump, never during dragging or list refreshes.
+    useLayoutEffect(() => {
+        const list = drag.listRef.current
+        const id = scrollTarget.current
+        if (!list || id === null) return
+        scrollTarget.current = null
+        const row = list.querySelector<HTMLElement>(`[data-sort-server="${id}"]`)
+        if (!row) return
+        const rect = row.getBoundingClientRect()
+        list.scrollTop += rect.top - list.getBoundingClientRect().top - (list.clientHeight - rect.height) / 2
+        row.focus({ preventScroll: true })
+    }, [drag.listRef, locatedID, matches])
+
+    const cancelDrag = drag.cancel
+    const jumpToServer = useCallback((id: number, showAll: boolean) => {
+        cancelDrag()
+        scrollTarget.current = id
+        setLocatedID(showAll ? id : null)
+    }, [cancelDrag])
+
     useEffect(() => {
         if (!open) setOrdered(servers)
     }, [servers, open])
@@ -152,6 +271,8 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
             setOrdered(servers)
             setOriginalIDs(servers.map((server) => server.id))
             setSearch("")
+            setLocatedID(null)
+            scrollTarget.current = null
             drag.cancel()
         }
         if (!next) drag.cancel()
@@ -159,15 +280,14 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
     }
     const changeSearch = (value: string) => {
         drag.cancel()
+        setLocatedID(null)
+        scrollTarget.current = null
         setSearch(value)
         if (drag.listRef.current) drag.listRef.current.scrollTop = 0
     }
-    const moveOne = (index: number, step: -1 | 1) => {
-        if (busy || !ordered[index + step]) return
-        setOrdered((current) =>
-            reorderServers(current, current[index].id, current[index + step].id, step === 1),
-        )
-    }
+    const moveTo = useCallback((id: number, position: number) => {
+        setOrdered(current => moveServerToPosition(current, id, position))
+    }, [])
     const saveOrder = async () => {
         if (submitting.current || !changed) return
         submitting.current = true
@@ -228,10 +348,22 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
                             <X aria-hidden="true" className="h-4 w-4" />
                         </Button>}
                     </div>
-                    <p id="server-sort-search-hint" role="status" className="text-xs text-muted-foreground">
-                        {t("ServerSortSearchHint", { count: visibleServers.length, total: ordered.length })}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                        <p id="server-sort-search-hint" role="status" className="text-xs text-muted-foreground">
+                            {locatedID === null
+                                ? t("ServerSortSearchHint", { count: visibleCount, total: ordered.length })
+                                : t("ServerSortLocated", { id: locatedID, total: ordered.length })}
+                        </p>
+                        {locatedID !== null && (
+                            <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 px-2 text-xs"
+                                disabled={interactionBusy} onClick={() => jumpToServer(locatedID, false)}>
+                                <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                                {t("ServerSortBack")}
+                            </Button>
+                        )}
+                    </div>
                 </div>
+                <fieldset className="contents" disabled={interactionBusy}>
                 <div
                     ref={drag.listRef}
                     className="min-h-0 space-y-2 overflow-y-auto overscroll-contain scroll-auto pr-1"
@@ -243,16 +375,21 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
                     onWheel={drag.onWheel}
                     onScroll={drag.onScroll}
                 >
-                    {visibleServers.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("ServerSortSearchEmpty")}</p>}
-                    {visibleServers.map(({ server, index }) => (
-                        <div
+                    {visibleCount === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("ServerSortSearchEmpty")}</p>}
+                    {/* Keep controls mounted between searches. Hidden rows are not drag targets. */}
+                    {ordered.map((server, index) => {
+                        const visible = !matches || matches.has(server.id)
+                        return <div
                             key={server.id}
-                            data-sort-server={server.id}
+                            style={visible ? undefined : { display: "none" }}
+                            data-sort-server={visible ? server.id : undefined}
+                            data-located={locatedID === server.id || undefined}
+                            tabIndex={-1}
                             draggable={false}
                             onDragStart={(event) => event.preventDefault()}
                             onPointerDown={(event) => drag.onPointerDown(event, server.id)}
                             data-dragging={drag.preview?.id === server.id || undefined}
-                            className="relative flex cursor-grab select-none items-center gap-2 rounded-lg border bg-background p-3 active:cursor-grabbing data-[dragging]:border-primary data-[dragging]:opacity-50 max-sm:grid max-sm:grid-cols-[24px_20px_minmax(0,1fr)]"
+                            className="relative flex cursor-grab select-none items-center gap-2 rounded-lg border bg-background p-3 active:cursor-grabbing data-[dragging]:border-primary data-[dragging]:opacity-50 data-[located]:border-primary data-[located]:bg-primary/10 data-[located]:ring-1 data-[located]:ring-inset data-[located]:ring-primary max-sm:grid max-sm:grid-cols-[24px_20px_minmax(0,1fr)]"
                         >
                             {drag.preview?.target?.id === server.id &&
                                 drag.preview.id !== server.id && (
@@ -263,52 +400,24 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
                                         className={`pointer-events-none absolute -left-px -right-px z-10 h-0.5 rounded bg-emerald-500 ${drag.preview.target.after ? "-bottom-1.5" : "-top-1.5"}`}
                                     />
                                 )}
-                            <span data-sort-handle className="touch-none shrink-0 p-1">
+                            <span ref={bindGripTouch} data-sort-handle className="touch-none shrink-0 p-1">
                                 <GripVertical className="h-4 w-4 text-muted-foreground" />
                             </span>
                             <span
                                 className="min-w-5 shrink-0 text-sm text-muted-foreground"
-                                data-sort-position
+                                data-sort-position={visible || undefined}
                             >
                                 {index + 1}
                             </span>
-                            <div className="min-w-0 flex-1">
-                                <span className="break-all font-medium">{server.name}</span>
-                                <div className="mt-1 text-xs text-muted-foreground">
-                                    ID {server.id}
-                                </div>
-                            </div>
-                            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 max-sm:col-span-2 max-sm:col-start-2 max-sm:justify-start max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11">
-                                <ServerPositionInput server={server} total={ordered.length} busy={interactionBusy}
-                                    onMove={position => setOrdered(current => moveServerToPosition(current, server.id, position))}/>
-                                <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-9 w-9"
-                                    draggable={false}
-                                    disabled={interactionBusy || index === 0}
-                                    aria-label={t("ServerMoveUp", { name: server.name })}
-                                    title={t("ServerMoveUp", { name: server.name })}
-                                    onClick={() => moveOne(index, -1)}
-                                >
-                                    <ArrowUp className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-9 w-9"
-                                    draggable={false}
-                                    disabled={interactionBusy || index === ordered.length - 1}
-                                    aria-label={t("ServerMoveDown", { name: server.name })}
-                                    title={t("ServerMoveDown", { name: server.name })}
-                                    onClick={() => moveOne(index, 1)}
-                                >
-                                    <ArrowDown className="h-4 w-4" />
-                                </Button>
-                            </div>
+                            <SortRowDetails
+                                server={server} index={index} total={ordered.length}
+                                busy={busy} showLocate={filtered && visible}
+                                located={locatedID === server.id} onLocate={jumpToServer} onMove={moveTo}
+                            />
                         </div>
-                    ))}
+                    })}
                 </div>
+                </fieldset>
                 <div className="shrink-0 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
                     {t("ServerIDReassignHint")}
                 </div>
