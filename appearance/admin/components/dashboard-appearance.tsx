@@ -60,6 +60,18 @@ export function dashboardCSS(c:DashboardAppearance){
   }`;
  }
  if(a.enabled&&a.hideFooter)css+="html[data-nz-dashboard] #root footer{display:none!important}";
+ if(c.features.effects.enabled && c.features.effects.backToTop){
+  css+=`
+   body:has(#nz-dashboard-back-top.nz-show) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom:min(60vh,calc(${c.features.effects.backToTopBottom} + 72px)) !important;
+   }
+   @media(max-width:768px){
+    body:has(#nz-dashboard-back-top.nz-show) [data-sonner-toaster][data-y-position="bottom"] {
+     bottom:calc(82px + env(safe-area-inset-bottom)) !important;
+    }
+   }
+  `;
+ }
  return css;
 }
 const words=["❤富强❤","❤民主❤","❤文明❤","❤和谐❤","❤自由❤","❤平等❤","❤公正❤","❤法治❤","❤爱国❤","❤敬业❤","❤诚信❤","❤友善❤"];

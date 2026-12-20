@@ -73,7 +73,11 @@ func TestREST_PATServerWhitelistAllowsListedServer(t *testing.T) {
 	c, _ := patRequestCtx(t, tok, uid, "GET", "/api/v1/server/config/7", nil)
 	c.Params = gin.Params{{Key: "id", Value: "7"}}
 
+	srv, _ := singleton.ServerShared.Get(7)
+	srv.ConfigCache = make(chan any, 1)
+	srv.ConfigCache <- `{"report_delay":3}`
+	srv.SetTaskStream(&fakeTaskStream{})
 	data, err := getServerConfig(c)
 	require.NoError(t, err)
-	require.Equal(t, "", data, "no agent stream connected so handler should return empty")
+	require.JSONEq(t, `{"report_delay":3}`, data)
 }

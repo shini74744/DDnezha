@@ -4,6 +4,25 @@ import { FetcherMethod, fetcher } from "../api/api"
 
 const realFetch = globalThis.fetch
 
+test.each(["null", "undefined", "[]", "{}", '{"success":"false"}', '{"success":false}'])(
+    "malformed response %s never confirms a write",
+    async (raw) => {
+        globalThis.fetch = vi.fn(async () => new Response(raw))
+        await expect(fetcher(FetcherMethod.POST, "/api/v1/server")).rejects.toThrow("面板响应格式不正确")
+    },
+)
+test("a blank write response is not success, but omitted success preserves the API error", async () => {
+    globalThis.fetch = vi.fn(async () => new Response(""))
+    await expect(fetcher(FetcherMethod.PUT, "/api/v1/server")).rejects.toThrow("空响应")
+    globalThis.fetch = vi.fn(async () => new Response('{"error":"Agent 未连接"}'))
+    await expect(fetcher(FetcherMethod.GET, "/api/v1/server/config/7")).rejects.toThrow("Agent 未连接")
+})
+test("invalid verification response never opens a challenge or retries a write", async () => {
+    globalThis.fetch = vi.fn(async () => new Response("null", { status: 428 }))
+    await expect(fetcher(FetcherMethod.POST, "/api/v1/server")).rejects.toThrow("二次验证请求格式不正确")
+    expect(fetch).toHaveBeenCalledOnce()
+})
+
 beforeEach(() => {
     // Avoid the auto refresh-token branch interfering with assertions.
     Object.defineProperty(document, "cookie", { value: "", configurable: true })

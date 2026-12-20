@@ -82,6 +82,7 @@ test("non-auth permission failures keep the valid page and show a nonempty expla
  await expect(page.getByText("有效会话机器")).toBeVisible()
  denied = true
  await expect(page.getByText(/没有访问权限/)).toBeVisible({ timeout: 12000 })
- await expect(page).toHaveURL(/\/dashboard$/)
+ // The embedded panel canonicalizes /dashboard to /dashboard/; Vite serves both.
+ await expect(page).toHaveURL(/\/dashboard\/?$/)
  await expect(page.getByText("有效会话机器")).toBeVisible()
 })

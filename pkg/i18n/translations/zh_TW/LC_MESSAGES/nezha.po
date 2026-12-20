@@ -168,6 +168,32 @@ msgstr "伺服器 id %d 不存在"
 msgid "operation timeout"
 msgstr "操作超時"
 
+#: cmd/dashboard/controller/server.go
+msgid "Agent is not connected. Reconnect the agent and try again."
+msgstr "Agent 未連線，暫時無法讀取設定。請確認 Agent 已啟動並連上面板後重試。"
+
+#: cmd/dashboard/controller/server.go
+msgid "Could not send the configuration request to the agent. Please retry."
+msgstr "無法傳送讀取設定的請求，請檢查 Agent 連線後重試。"
+
+#: cmd/dashboard/controller/server.go
+msgid "The agent did not return its configuration within 10 seconds. Please retry."
+msgstr "讀取設定逾時，Agent 在 10 秒內沒有回應，請稍後重試。"
+
+#: cmd/dashboard/controller/server.go
+msgid "The agent is reloading. Retry after the reload completes."
+msgstr "Agent 正在重新載入設定，請稍後重試。"
+
+msgid "The agent has disabled command execution and cannot report its configuration."
+msgstr "此 Agent 已禁止命令執行，無法讀取設定。"
+
+msgid "The agent returned an empty configuration. Please retry."
+msgstr "Agent 回傳的設定為空，請稍後重試。"
+
+#: cmd/dashboard/controller/server.go
+msgid "The agent returned an invalid configuration. Check the agent version."
+msgstr "Agent 回傳的設定格式不正確，請檢查 Agent 版本。"
+
 #: cmd/dashboard/controller/server.go:257
 msgid "get server config failed: %v"
 msgstr "獲取伺服器配置失敗: %v"

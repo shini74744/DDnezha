@@ -28,6 +28,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
 import { IconButton } from "@/components/xui/icon-button"
 import { singleAgentConfigLabels } from "@/lib/agent-config-fields"
+import { completeTaskResult } from "@/lib/agent-task-result"
 import { parseNetworkInventory } from "@/lib/network-interfaces"
 import { asOptionalField, cn } from "@/lib/utils"
 import { ModelServerTaskResponse } from "@/types"
@@ -52,14 +53,14 @@ const agentConfigSchema = z.object({
         z.string().refine(
             (val) => {
                 try {
-                    JSON.parse(val)
-                    return true
+                    const partitions = JSON.parse(val)
+                    return Array.isArray(partitions) && partitions.every((item) => typeof item === "string")
                 } catch {
                     return false
                 }
             },
             {
-                message: "Invalid JSON string",
+                message: '请填写分区名称的 JSON 数组，例如 ["/", "/data"]。',
             },
         ),
     ),
@@ -72,6 +73,31 @@ const agentConfigSchema = z.object({
 })
 
 type AgentConfig = z.infer<typeof agentConfigSchema>
+
+async function readAgentConfig(sid: number): Promise<AgentConfig & { network_interfaces?: unknown }> {
+    const raw = await getServerConfig(sid)
+    // Older panels omit data when the server is missing or its task stream is offline.
+    if (raw == null || (typeof raw === "string" && !raw.trim())) {
+        throw new Error("面板未返回配置，请确认服务器仍在列表中且 Agent 已连接。")
+    }
+    if (typeof raw === "string") {
+        try {
+            const config = JSON.parse(raw)
+            if (config && typeof config === "object" && !Array.isArray(config)) return config
+        } catch {
+            // A SyntaxError can include fragments of private configuration.
+        }
+    }
+    throw new Error("Agent 返回的配置格式不正确，请检查 Agent 版本。")
+}
+
+function configError(error: unknown, fallback: string): string {
+    if (error instanceof TypeError) return "无法连接面板，请检查网络后重试。"
+    if (!(error instanceof Error) || !error.message || error instanceof SyntaxError) return fallback
+    if (error.message === "ApiErrorUnauthorized") return "登录已过期，请重新登录。"
+    if (error.message === "permission denied") return "没有操作权限，请检查账号权限。"
+    return error.message
+}
 
 const boolFields: (keyof AgentConfig)[] = [
     "disable_auto_update",
@@ -125,11 +151,7 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
             setLoading(true)
             setData(undefined)
             try {
-                const result = await getServerConfig(sid)
-                const parsed = JSON.parse(result)
-                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-                    throw new Error("暂时无法获取配置")
-                }
+                const parsed = await readAgentConfig(sid)
                 if (active) {
                     setData(parsed)
                     setInventory(parsed.network_interfaces)
@@ -137,9 +159,8 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                 }
             } catch (error) {
                 if (!active) return
-                console.error(error)
-                toast.error(t("Error"), {
-                    description: (error as Error).message,
+                toast.error(`无法读取服务器 #${sid} 的配置`, {
+                    description: configError(error, "读取配置失败，请稍后重试。"),
                 })
                 setOpen(false)
                 return
@@ -185,8 +206,8 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
             if (busy || document.visibilityState === "hidden") return
             busy = true
             try {
-                const parsed = JSON.parse(await getServerConfig(sid))
-                if (!active || !parsed || typeof parsed !== "object" || Array.isArray(parsed)) return
+                const parsed = await readAgentConfig(sid)
+                if (!active) return
                 const latestInventory = parseNetworkInventory(parsed.network_interfaces)
                 if (!latestInventory?.available) return
                 setInventory(latestInventory)
@@ -212,19 +233,22 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
             const { hard_drive_partition_allowlist_raw: _raw, ...config } = values
             resp = await setServerConfig({ config: JSON.stringify(config), servers: [sid] })
         } catch (e) {
-            console.error(e)
-            toast.error(t("Error"), {
-                description: t("Results.UnExpectedError"),
+            toast.error(`未能确认服务器 #${sid} 的配置下发结果`, {
+                description: configError(e, "请检查节点状态，当前修改已保留。"),
             })
             return
         }
-        toast.success(t("Done"), {
-            description:
-                t("Results.ForceUpdate") +
-                (resp.success?.length ? t(`Success`) + ` [${resp.success.join(",")}]` : "") +
-                (resp.failure?.length ? t(`Failure`) + ` [${resp.failure.join(",")}]` : "") +
-                (resp.offline?.length ? t(`Offline`) + ` [${resp.offline.join(",")}]` : ""),
-        })
+        const confirmed = completeTaskResult(resp, [sid])
+        if (!confirmed || !resp.success?.includes(sid)) {
+            const reason = !confirmed
+                ? "未能确认配置是否下发，请先核对节点状态。"
+                : resp.offline?.includes(sid)
+                  ? "Agent 未连接，配置未下发。请等待连接恢复后再试。"
+                  : "配置发送失败，请检查 Agent 连接后重试。"
+            toast.error(`服务器 #${sid} 的修改已保留`, { description: reason })
+            return
+        }
+        toast.success(`配置已下发到服务器 #${sid}，请稍后核对是否生效。`)
         setOpen(false)
         form.reset()
     }
@@ -419,7 +443,7 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                                                 {t("Close")}
                                             </Button>
                                         </DialogClose>
-                                        <Button type="submit" className="my-2">
+                                        <Button type="submit" disabled={form.formState.isSubmitting} className="my-2">
                                             {t("Submit")}
                                         </Button>
                                     </DialogFooter>

@@ -94,7 +94,10 @@ export async function fetcher<T>(
         !response.redirected &&
         path !== "/api/v1/profile/danger/verify"
     ) {
-        const challenge = await response.json()
+        const challenge = await response.json().catch(() => null)
+        if (!challenge || typeof challenge.challenge !== "string" || !challenge.challenge) {
+            throw new Error("二次验证请求格式不正确，请刷新页面后重试。")
+        }
         const { promptForAction } = await import("@/components/action-verification")
         const proof = await promptForAction(challenge, signal)
         if (signal?.aborted || readCookie("nz-jwt") !== requestToken)
@@ -132,9 +135,12 @@ export async function fetcher<T>(
         try {
             responseData = JSON.parse(text)
         } catch {
-            throw new Error("invalid server response")
+            throw new Error("面板响应格式不正确，请刷新页面后重试。")
         }
-        if (!responseData.success) {
+        if (responseData?.success !== true) {
+            // Go omits success=false on errors. Preserve legitimate API errors.
+            if (typeof responseData?.error !== "string" || !responseData.error.trim())
+                throw new Error("面板响应格式不正确，请刷新页面后重试。")
             if (response.status === 200 && responseData.error === "ApiErrorUnauthorized")
                 notifyExpired()
             throw new Error(responseData.error)
@@ -142,6 +148,8 @@ export async function fetcher<T>(
         if (isSameOrigin(path) && path !== "/api/v1/logout") void renewSessionIfNeeded()
         return responseData.data
     }
+    if (response.status !== 204 && method !== FetcherMethod.DELETE)
+        throw new Error("面板返回了空响应，请先核对操作结果。")
     if (isSameOrigin(path) && path !== "/api/v1/logout") void renewSessionIfNeeded()
     return undefined as T
 }

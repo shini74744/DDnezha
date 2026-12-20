@@ -18,6 +18,18 @@ const choose = (label: string) =>
     fireEvent.click(screen.getByRole("checkbox", { name: "修改" + label }))
 const review = () => fireEvent.click(screen.getByRole("button", { name: "检查改动" }))
 
+test("incomplete response never reports a successful batch", async () => {
+    setServerConfig.mockResolvedValue({ success: [7] })
+    render(<ServerConfigCardBatch sid={[7, 8]} />)
+    open()
+    choose("GPU 监控")
+    review()
+    fireEvent.click(screen.getByRole("button", { name: "确认下发" }))
+    await screen.findByText(/面板未返回完整的下发结果/)
+    expect(screen.queryByText(/已下发配置/)).toBeNull()
+    expect(screen.getByRole("dialog")).toBeTruthy()
+})
+
 test("empty selection never opens a form or sends a request", () => {
     render(<ServerConfigCardBatch sid={[]} />)
     open()

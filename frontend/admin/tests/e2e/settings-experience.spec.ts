@@ -7,7 +7,9 @@ const config = (name: string) => ({
     features: Object.fromEntries(
         JSON.parse(
             fs.readFileSync(
-                new URL("../../src/lib/" + name + "-manifest.json", import.meta.url),
+                new URL(name === "dashboard-appearance"
+                    ? "../../../../appearance/defaults/dashboard-manifest.json"
+                    : "../../../../appearance/defaults/manifest.json", import.meta.url),
                 "utf8",
             ),
         ).map((d: any) => [d.key, structuredClone(d.defaults)]),
@@ -48,7 +50,7 @@ async function setup(page: Page, role = 0) {
         logoWebsite: "",
         background: "",
     }))
-    let groups = [{ id: "g1", name: "常用", version: 1 }]
+    const groups = [{ id: "g1", name: "常用", version: 1 }]
     await page.routeWebSocket("**/api/v1/**", () => {})
     await page.route("**/*", async (r) => {
         const u = new URL(r.request().url())

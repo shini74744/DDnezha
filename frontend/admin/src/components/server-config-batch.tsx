@@ -21,6 +21,7 @@ import {
     buildAgentConfigPatch,
     configGroups,
 } from "@/lib/agent-config-fields"
+import { completeTaskResult } from "@/lib/agent-task-result"
 import { cn } from "@/lib/utils"
 import { ModelServerTaskResponse } from "@/types"
 import { AlertTriangle, Check, Search } from "lucide-react"
@@ -209,6 +210,10 @@ export const ServerConfigCardBatch = ({ sid, ...props }: ServerConfigCardBatchPr
                 config: JSON.stringify(parsed.patch),
                 servers: targets,
             })
+            if (!completeTaskResult(response, targets)) {
+                setError("面板未返回完整的下发结果，请先核对各节点状态。本次配置已保留。")
+                return
+            }
             setResult(response)
             bodyRef.current?.scrollTo?.({ top: 0 })
         } catch {

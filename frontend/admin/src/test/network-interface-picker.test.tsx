@@ -1,4 +1,5 @@
 import { ServerConfigCard } from "@/components/server-config"
+import { toast } from "sonner"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
@@ -35,6 +36,7 @@ const baseline = {
     network_interfaces: { available: true, interfaces },
 }
 beforeEach(() => {
+    vi.clearAllMocks()
     mocks.get.mockReset().mockResolvedValue(JSON.stringify(baseline))
     mocks.set.mockReset().mockResolvedValue({ success: [96] })
 })
@@ -61,6 +63,55 @@ async function submit() {
 function checkbox(name: string) {
     return screen.getByRole("checkbox", { name: "统计 " + name })
 }
+
+test.each([
+    [undefined, "面板未返回配置"],
+    ["   ", "面板未返回配置"],
+    ["undefined", "格式不正确"],
+    ["{private", "格式不正确"],
+    ["null", "格式不正确"],
+    ["[]", "格式不正确"],
+    [new Error("Agent 未连接"), "Agent 未连接"],
+    [new Error("读取配置超时"), "读取配置超时"],
+    [new Error("permission denied"), "没有操作权限"],
+] as const)("handles unreadable agent response %s without opening a blank form", async (raw, reason) => {
+    if (raw instanceof Error) mocks.get.mockRejectedValueOnce(raw)
+    else mocks.get.mockResolvedValueOnce(raw)
+    render(<ServerConfigCard sid={96} menuItem />)
+    fireEvent.click(screen.getByRole("button", { name: "Config" }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("#96"), { description: expect.stringContaining(reason) },
+    ))
+    expect(JSON.stringify(vi.mocked(toast.error).mock.calls)).not.toMatch(/private|SyntaxError|not valid JSON/)
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(mocks.set).not.toHaveBeenCalled()
+})
+
+test.each([undefined, { offline: [96] }, { failure: [96] }, { success: [7] }])(
+    "unconfirmed dispatch keeps the user's draft (%j)",
+    async (reply) => {
+        await open()
+        mocks.set.mockResolvedValueOnce(reply)
+        fireEvent.click(checkbox("enp2s0f0"))
+        await submit()
+        expect(toast.error).toHaveBeenCalledOnce()
+        expect(toast.success).not.toHaveBeenCalled()
+        expect(checkbox("enp2s0f0").getAttribute("aria-checked")).toBe("false")
+    },
+)
+
+test("invalid disk selection cannot be sent as a valid configuration", async () => {
+    await open()
+    const partitions = screen.getByRole("textbox", { name: "监控磁盘分区" })
+    for (const value of ["{}", "123", "[42]"]) {
+        fireEvent.change(partitions, { target: { value } })
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Submit" })) })
+        expect(screen.getByText(/请填写分区名称/)).toBeTruthy()
+        expect(mocks.set).not.toHaveBeenCalled()
+    }
+    fireEvent.change(partitions, { target: { value: '["/data"]' } })
+    expect((await submit()).hard_drive_partition_allowlist).toEqual(["/data"])
+})
 
 test("discovery shows existing default selection and opening never changes it", async () => {
     await open()

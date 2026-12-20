@@ -47,6 +47,9 @@ func TestServerIDRoutesDoNotRevealForeignServers(t *testing.T) {
 		return err.Error()
 	}
 	routes := map[string]func(id uint64) string{
+		"GET /server/config/:id": func(id uint64) string {
+			return errorOf(getServerConfig(request(nil, "", gin.Params{{Key: "id", Value: strconv.FormatUint(id, 10)}})))
+		},
 		"POST /terminal": func(id uint64) string {
 			return errorOf(createTerminal(request(map[string]any{"server_id": id}, "", nil)))
 		},
@@ -84,7 +87,7 @@ func TestServerIDRoutesDoNotRevealForeignServers(t *testing.T) {
 	// Offline: the terminal and file manager used to reveal the agent state.
 	alice, _ := singleton.ServerShared.Get(foreignOnline)
 	alice.SetTaskStream(nil)
-	for _, name := range []string{"POST /terminal", "POST /file"} {
+	for _, name := range []string{"GET /server/config/:id", "POST /terminal", "POST /file"} {
 		require.Equal(t, routes[name](unknown), routes[name](foreignOnline), "%s: offline foreign server answers differently", name)
 	}
 }

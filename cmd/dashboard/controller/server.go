@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -283,41 +284,57 @@ func getServerConfig(c *gin.Context) (string, error) {
 		return "", err
 	}
 
+	if !patAllowsServer(c, id) {
+		return "", singleton.Localizer.ErrorT("permission denied")
+	}
 	s, ok := singleton.ServerShared.Get(id)
-	if !ok {
-		return "", nil
+	if !ok || s == nil {
+		return "", missingResourceError(c, singleton.Localizer.ErrorT("server id %d does not exist", id))
 	}
 	if !s.HasPermission(c) {
 		return "", singleton.Localizer.ErrorT("permission denied")
-	}
-	if s.GetTaskStream() == nil {
-		return "", nil
 	}
 
 	if err := s.SendTask(&pb.Task{
 		Type: model.TaskTypeReportConfig,
 	}); err != nil {
-		if errors.Is(err, model.ErrTaskStreamOffline) {
-			return "", nil
+		if errors.Is(err, model.ErrTaskStreamOffline) || s.GetTaskStream() == nil {
+			return "", singleton.Localizer.ErrorT("Agent is not connected. Reconnect the agent and try again.")
 		}
-		return "", err
+		return "", singleton.Localizer.ErrorT("Could not send the configuration request to the agent. Please retry.")
 	}
 
 	timeout := time.NewTimer(time.Second * 10)
+	defer timeout.Stop()
 	select {
 	case <-timeout.C:
-		return "", singleton.Localizer.ErrorT("operation timeout")
-	case data := <-s.ConfigCache:
-		timeout.Stop()
-		switch data := data.(type) {
-		case string:
-			return data, nil
-		case error:
-			return "", singleton.Localizer.ErrorT("get server config failed: %v", data)
+		if s.GetTaskStream() == nil {
+			return "", singleton.Localizer.ErrorT("Agent is not connected. Reconnect the agent and try again.")
 		}
+		return "", singleton.Localizer.ErrorT("The agent did not return its configuration within 10 seconds. Please retry.")
+	case data := <-s.ConfigCache:
+		// Only translate known agent responses. Other failures may contain private data.
+		if cause, ok := data.(error); ok {
+			switch cause.Error() {
+			case "another reload is in process":
+				return "", singleton.Localizer.ErrorT("The agent is reloading. Retry after the reload completes.")
+			case "此 Agent 已禁止命令执行":
+				return "", singleton.Localizer.ErrorT("The agent has disabled command execution and cannot report its configuration.")
+			}
+		}
+		raw, ok := data.(string)
+		if !ok {
+			return "", singleton.Localizer.ErrorT("get server config failed")
+		}
+		raw = strings.TrimSpace(raw)
+		if raw == "" || raw == "null" {
+			return "", singleton.Localizer.ErrorT("The agent returned an empty configuration. Please retry.")
+		}
+		if raw[0] != '{' || !json.Valid([]byte(raw)) {
+			return "", singleton.Localizer.ErrorT("The agent returned an invalid configuration. Check the agent version.")
+		}
+		return raw, nil
 	}
-
-	return "", singleton.Localizer.ErrorT("get server config failed")
 }
 
 // Set server config

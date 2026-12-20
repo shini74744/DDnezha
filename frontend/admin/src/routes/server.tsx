@@ -26,6 +26,7 @@ import {
 import { IconButton } from "@/components/xui/icon-button"
 import { useAuth } from "@/hooks/useAuth"
 import { useServer } from "@/hooks/useServer"
+import { updateFeedback } from "@/lib/agent-task-result"
 import { selectableTableFeatures } from "@/lib/table"
 import { cn, copyToClipboard } from "@/lib/utils"
 import { ModelServerTaskResponse, ModelServer as Server } from "@/types"
@@ -296,25 +297,15 @@ export default function ServerPage() {
                                 try {
                                     resp = await forceUpdateServer(id)
                                 } catch (e) {
-                                    console.error(e)
-                                    toast.error(t("Error"), {
-                                        description: t("Results.UnExpectedError"),
+                                    toast.error("未能确认更新指令是否下发", {
+                                        description: e instanceof Error && e.message && !(e instanceof TypeError)
+                                            ? e.message
+                                            : "请检查网络及节点状态后再试。",
                                     })
                                     return
                                 }
-                                toast.success(t("Done"), {
-                                    description:
-                                        t("Results.ForceUpdate") +
-                                        (resp.success?.length
-                                            ? t(`Success`) + ` [${resp.success.join(",")}]`
-                                            : "") +
-                                        (resp.failure?.length
-                                            ? t(`Failure`) + ` [${resp.failure.join(",")}]`
-                                            : "") +
-                                        (resp.offline?.length
-                                            ? t(`Offline`) + ` [${resp.offline.join(",")}]`
-                                            : ""),
-                                })
+                                const feedback = updateFeedback(resp, id)
+                                toast[feedback.level](feedback.title, { description: feedback.description })
                             }}
                         />
                         <BatchMoveServerIcon serverIds={selectedRows.map((r) => r.original.id)} />

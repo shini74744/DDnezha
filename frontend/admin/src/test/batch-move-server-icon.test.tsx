@@ -1,5 +1,5 @@
 import { BatchMoveServerIcon } from "@/components/batch-move-server-icon"
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const toastCalls: Array<{ title: string; description: string }> = []
@@ -31,9 +31,7 @@ beforeEach(() => {
     batchMoveServer.mockReset()
 })
 
-afterEach(() => {
-    document.body.innerHTML = ""
-})
+afterEach(cleanup)
 
 async function openDialogAndSubmit(serverIds: number[], toUser: number) {
     render(<BatchMoveServerIcon serverIds={serverIds} />)
@@ -50,6 +48,24 @@ async function openDialogAndSubmit(serverIds: number[], toUser: number) {
     })
     await waitFor(() => expect(toastCalls.length).toBeGreaterThan(0))
 }
+
+test("invalid target IDs cannot cause a transfer to a truncated user ID", async () => {
+    render(<BatchMoveServerIcon serverIds={[1]} />)
+    fireEvent.click(screen.getByRole("button"))
+    const userInput = await screen.findByPlaceholderText("User ID")
+    for (const value of ["1.2", "0", "-7", "2e3", "9007199254740993", ""]) {
+        fireEvent.change(userInput, { target: { value } })
+        expect((screen.getByRole("button", { name: "Move" }) as HTMLButtonElement).disabled).toBe(true)
+    }
+    expect(batchMoveServer).not.toHaveBeenCalled()
+})
+
+test("incomplete transfer response keeps the dialog open", async () => {
+    batchMoveServer.mockResolvedValueOnce([{ server_id: 1, status: "pending" }])
+    await openDialogAndSubmit([1, 2], 300)
+    expect(toastCalls[toastCalls.length - 1]?.title).toContain("结果不完整")
+    expect(screen.getByRole("dialog")).toBeTruthy()
+})
 
 test("BatchMoveServer toast surfaces agent_too_old count so operator sees the failure", async () => {
     batchMoveServer.mockResolvedValueOnce([
