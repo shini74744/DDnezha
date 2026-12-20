@@ -15,7 +15,7 @@ describe("Sakana frame-batched dragging", () => {
 		Reflect.deleteProperty(Element.prototype, "animate");
 		document.body.replaceChildren();
 	});
-	function setup() {
+	function setup(showRod = false) {
 		const frames = new Map<number, FrameRequestCallback>();
 		let serial = 0;
 		vi.spyOn(window, "requestAnimationFrame").mockImplementation((fn) => {
@@ -46,7 +46,8 @@ describe("Sakana frame-batched dragging", () => {
 			value: animate,
 		});
 		scope = new FeatureScope("live2d");
-		const motion = bindSakanaMotion(scope, host, false);
+		const motion = bindSakanaMotion(scope, host, { showRod });
+		expect(host.querySelector(".sakana-widget-canvas")).toBeNull();
 		const dispatch = (type: string, x: number, y: number, id = 7) => {
 			const e = new Event(type, { bubbles: true, cancelable: true });
 			Object.assign(e, {
@@ -95,7 +96,9 @@ describe("Sakana frame-batched dragging", () => {
 		s.dispatch("pointermove", 180, 140);
 		s.flush();
 		s.dispatch("pointerup", 180, 140);
-		expect(s.animate).toHaveBeenCalledTimes(2);
+		expect(s.host.querySelector(".nz-sakana-rod")).toBeNull();
+		expect(s.animate).toHaveBeenCalledTimes(1);
+		expect(s.animate.mock.instances[0]).toBe(s.image);
 		expect(s.animate.mock.calls[0][0].length).toBeGreaterThan(600);
 		expect(s.animate.mock.calls[0][1]).toMatchObject({
 			duration: createSpring({ r: 8, y: 8 }).duration,
@@ -107,6 +110,18 @@ describe("Sakana frame-batched dragging", () => {
 			true,
 		);
 		expect(s.host.querySelector(".nz-sakana-rod")).toBeNull();
+	});
+	it("mounts and animates one rod only when enabled", () => {
+		const s = setup(true);
+		const rod = s.host.querySelector(".nz-sakana-rod");
+		expect(rod).not.toBeNull();
+		s.dispatch("pointerdown", 100, 100);
+		s.dispatch("pointerup", 180, 140);
+		expect(s.animate).toHaveBeenCalledTimes(2);
+		expect(s.animate.mock.instances[1]).toBe(rod);
+		scope!.dispose();
+		expect(s.host.querySelector(".nz-sakana-rod")).toBeNull();
+		expect(s.animations.every((a) => a.cancel.mock.calls.length === 1)).toBe(true);
 	});
 	it("resumes dragging from the current rebound pose without snapping", () => {
 		const s = setup();

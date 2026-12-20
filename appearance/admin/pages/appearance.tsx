@@ -527,6 +527,7 @@ function ThemeAppearanceEditor({
                                               "size",
                                               "controls",
                                               "autoMotion",
+                                              "showRod",
                                           ]
                                         : ["cdnPath", "tools"]
                                     ).includes(key)),

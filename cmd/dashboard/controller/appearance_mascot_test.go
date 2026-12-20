@@ -19,6 +19,15 @@ func TestAppearanceMascotAndIndependentPeakCut(t *testing.T) {
 	}
 }
 
+func TestAppearanceSakanaRod(t *testing.T) {
+	for _, value := range []any{true, false, "false", float64(1), nil} {
+		err := validateAppearanceFields(map[string]map[string]any{"live2d": {"provider": "sakana", "showRod": value}})
+		if _, valid := value.(bool); (err == nil) != valid {
+			t.Fatalf("showRod=%v err=%v", value, err)
+		}
+	}
+}
+
 func TestAppearanceCustomMascot(t *testing.T) {
 	row := map[string]any{"id": "custom-one", "name": "自定义", "imageUrl": "https://example.test/role.png"}
 	f := map[string]any{"enabled": true, "provider": "sakana", "character": "custom-one", "customCharacters": []any{row}}

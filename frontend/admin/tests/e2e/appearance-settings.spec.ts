@@ -293,6 +293,35 @@ test("phone editors fit the viewport and support color picker and period deletio
     await page.screenshot({ path: "test-results/greeting-settings-mobile.png" })
 })
 
+test("Sakana rod is optional, independent of the character and saved across reloads", async ({ page }) => {
+    const { updates } = await setup(page)
+    const openMascot = async () => {
+        await page.getByRole("button", { name: "看板娘", exact: true }).click()
+    }
+    await openMascot()
+    const rod = page.getByRole("switch", { name: "显示支杆", exact: true })
+    const save = page.getByRole("button", { name: "保存美化设置", exact: true })
+    await expect(rod).toHaveCount(0)
+    await page.getByRole("combobox", { name: "看板娘类型" }).selectOption("sakana")
+    await expect(rod).not.toBeChecked()
+    await rod.click()
+    await page.getByRole("combobox", { name: "Sakana 默认角色" }).selectOption("takina")
+    await expect(rod).toBeChecked()
+    await save.click()
+    await expect.poll(() => updates.length).toBe(1)
+    expect(updates[0].config.features.live2d).toMatchObject({ showRod: true, character: "takina" })
+    await page.reload()
+    await openMascot()
+    await expect(rod).toBeChecked()
+    await rod.click()
+    await save.click()
+    await expect.poll(() => updates.length).toBe(2)
+    expect(updates[1].config.features.live2d.showRod).toBe(false)
+    await page.reload()
+    await openMascot()
+    await expect(rod).not.toBeChecked()
+})
+
 test("snow styles show the selected choice for each device and persist after saving", async ({ page }) => {
     const { updates } = await setup(page)
     const openSnow = async () => {

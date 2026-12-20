@@ -60,19 +60,7 @@ export function rodTransform({ r, y }: Pose, size: number, controls: boolean) {
 	);
 }
 
-// Keep Sakana's artwork and controls, but own motion through public DOM/events.
-// Dragging reads geometry once and batches writes; the spring runs on the
-// compositor instead of competing with live monitoring renders on every frame.
-export function bindSakanaMotion(
-	scope: FeatureScope,
-	host: HTMLElement,
-	controls: boolean,
-) {
-	const image = host.querySelector<HTMLElement>(".sakana-widget-img")!;
-	const app = host.querySelector<HTMLElement>(".sakana-widget-app")!;
-	const main = host.querySelector<HTMLElement>(".sakana-widget-main")!;
-	const nativeCanvas = host.querySelector<HTMLElement>(".sakana-widget-canvas");
-	if (nativeCanvas) nativeCanvas.style.display = "none";
+function mountRod(host: HTMLElement) {
 	const rod = document.createElement("span");
 	rod.className = "nz-sakana-rod";
 	rod.setAttribute("aria-hidden", "true");
@@ -84,15 +72,31 @@ export function bindSakanaMotion(
 		backgroundColor: "#b4b4b4",
 		transformOrigin: "50% 100%",
 		pointerEvents: "none",
+		willChange: "transform",
 	});
-	app.append(rod);
+	host.querySelector(".sakana-widget-app")!.append(rod);
+	return rod;
+}
+
+// Keep Sakana's artwork and controls, but own motion through public DOM/events.
+// Dragging reads geometry once and batches writes; the spring runs on the
+// compositor instead of competing with live monitoring renders on every frame.
+export function bindSakanaMotion(
+	scope: FeatureScope,
+	host: HTMLElement,
+	{ controls = false, showRod = false }: { controls?: boolean; showRod?: boolean } = {},
+) {
+	const image = host.querySelector<HTMLElement>(".sakana-widget-img")!;
+	const main = host.querySelector<HTMLElement>(".sakana-widget-main")!;
+	// The widget mounts a dedicated rod canvas even with rod: false.
+	host.querySelector(".sakana-widget-canvas")?.remove();
+	const rod = showRod ? mountRod(host) : undefined;
 	Object.assign(image.style, {
 		willChange: "transform",
 		transition: "none",
 		touchAction: "none",
 		userSelect: "none",
 	});
-	rod.style.willChange = "transform";
 	const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 	let size = main.offsetWidth || 200,
 		pose = { ...rest },
@@ -106,12 +110,12 @@ export function bindSakanaMotion(
 		timer = 0,
 		disposed = false;
 	let damping = 0.99;
-	let spring: { curve: Spring; image: Animation; rod: Animation } | undefined;
+	let spring: { curve: Spring; image: Animation; rod?: Animation } | undefined;
 
 	const paint = (next: Pose) => {
 		pose = next;
 		image.style.transform = artworkTransform(next);
-		rod.style.transform = rodTransform(next, size, controls);
+		if (rod) rod.style.transform = rodTransform(next, size, controls);
 	};
 	const stopSpring = () => {
 		if (!spring) return;
@@ -121,7 +125,7 @@ export function bindSakanaMotion(
 		);
 		spring.image.onfinish = null;
 		spring.image.cancel();
-		spring.rod.cancel();
+		spring.rod?.cancel();
 		spring = undefined;
 		paint(next);
 	};
@@ -166,7 +170,7 @@ export function bindSakanaMotion(
 			paint({ ...rest });
 			return;
 		}
-		if (!image.animate || !rod.animate) {
+		if (!image.animate) {
 			paint({ ...rest });
 			return;
 		}
@@ -181,7 +185,7 @@ export function bindSakanaMotion(
 			samples.map((p) => ({ transform: artworkTransform(p) })),
 			options,
 		);
-		const rodAnimation = rod.animate(
+		const rodAnimation = rod?.animate(
 			samples.map((p) => ({ transform: rodTransform(p, size, controls) })),
 			options,
 		);
@@ -192,7 +196,7 @@ export function bindSakanaMotion(
 			if (spring?.image === imageAnimation) {
 				imageAnimation.onfinish = null;
 				imageAnimation.cancel();
-				rodAnimation.cancel();
+				rodAnimation?.cancel();
 				spring = undefined;
 			}
 		};
@@ -257,8 +261,10 @@ export function bindSakanaMotion(
 			cancel();
 			size = next;
 		}
-		rod.style.height = size + "px";
-		rod.style.top = (controls ? -10 : 10) + "px";
+		if (rod) {
+			rod.style.height = size + "px";
+			rod.style.top = (controls ? -10 : 10) + "px";
+		}
 		if (!spring) paint(pose);
 	};
 	const observer = new ResizeObserver(resize);
@@ -300,7 +306,7 @@ export function bindSakanaMotion(
 		stopSpring();
 		scope.clearTimeout(timer);
 		observer.disconnect();
-		rod.remove();
+		rod?.remove();
 	};
 	scope.own(dispose);
 	return {

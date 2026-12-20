@@ -609,6 +609,7 @@
       "size": 200,
       "controls": true,
       "autoMotion": false,
+      "showRod": false,
       "cdnPath": "https://model.example.invalid/sample-1",
       "tools": [
         "hitokoto",

@@ -1353,6 +1353,7 @@
       "size": 200,
       "controls": true,
       "autoMotion": false,
+      "showRod": false,
       "cdnPath": "https://model.example.invalid/sample-1",
       "tools": [
         "hitokoto",
@@ -1371,7 +1372,8 @@
       "character": "Sakana 默认角色",
       "size": "Sakana 尺寸（像素）",
       "controls": "Sakana 工具栏",
-      "autoMotion": "Sakana 自动摇摆"
+      "autoMotion": "Sakana 自动摇摆",
+      "showRod": "显示支杆"
     },
     "constraints": {
       "size": [

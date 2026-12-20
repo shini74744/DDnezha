@@ -12,7 +12,7 @@ export async function sakana(scope:FeatureScope,f:Feature,host:HTMLElement){
  host.id="nz-sakana-widget";
  Object.assign(host.style,{position:"fixed",left:"0",right:"auto",bottom:"0",zIndex:"9990",width:"min("+f.size+"px, calc(100vw - 24px))",height:"min("+f.size+"px, calc(100vw - 24px))"});
  let index=Math.max(0,roles.findIndex(r=>r.id===f.character));
- const widget=new SakanaWidget({character:roles[index].key,size:f.size,autoFit:true,controls:f.controls,title:true,saveState:false,draggable:false});
+ const widget=new SakanaWidget({character:roles[index].key,size:f.size,autoFit:true,controls:f.controls,title:true,saveState:false,draggable:false,rod:false});
  const anchor=document.createElement("div");Object.assign(anchor.style,{width:"100%",height:"100%",position:"relative"});host.append(anchor);
  let probe:HTMLImageElement|undefined;
  let motion:ReturnType<typeof bindSakanaMotion>|undefined;
@@ -39,7 +39,7 @@ export async function sakana(scope:FeatureScope,f:Feature,host:HTMLElement){
  widget.nextCharacter=()=>{show((index+1)%roles.length);return widget};
  widget.setState({r:0,y:0,t:0,w:0});
  widget.mount(anchor);show(index);
- motion=bindSakanaMotion(scope,host,!!f.controls);
+ motion=bindSakanaMotion(scope,host,{controls:!!f.controls,showRod:f.showRod===true});
  motion.setDamping(SakanaWidget.getCharacter(roles[index].key)!.initialState.d);
  scope.own(()=>{
   if(probe){probe.onerror=null;probe.removeAttribute("src")}

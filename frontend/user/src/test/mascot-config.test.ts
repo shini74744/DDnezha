@@ -1,6 +1,15 @@
 import {it,expect} from "vitest";
 import {defaults,normalize,validate} from "@appearance/site/config";
 const row={id:"custom-example",name:"自定义",imageUrl:"https://example.test/role.png"};
+it("keeps the rod off for existing settings and preserves an explicit choice",()=>{
+ const c=defaults();c.enabled=true;const f=c.features.live2d;f.provider="sakana";
+ delete f.showRod;
+ expect(normalize(c).features.live2d.showRod).toBe(false);
+ f.showRod=true;
+ expect(normalize(JSON.stringify(c)).features.live2d.showRod).toBe(true);
+ f.showRod="true";
+ expect(validate(c)).not.toBe("");
+});
 it("accepts custom roles and upgrades old configs",()=>{
  const c=defaults();c.enabled=true;Object.assign(c.features.live2d,{provider:"sakana",customCharacters:[row],character:row.id});
  expect(validate(c)).toBe("");expect(normalize(c).features.live2d.character).toBe(row.id);

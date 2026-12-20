@@ -9,6 +9,8 @@ async function setup(page: any, options: any = {}) {
   network:{count:99},stars:{interval:40},
  }), options);
  await expect(page.locator(".nz-sakana-artwork")).toBeVisible();
+ await expect(page.locator(".nz-sakana-rod")).toHaveCount(options.showRod ? 1 : 0);
+ await expect(page.locator(".sakana-widget-canvas")).toHaveCount(0);
 }
 async function drag(page: any, dx = 120, dy = -60, release = true) {
  const r = await page.locator(".sakana-widget-img").boundingBox();
@@ -26,6 +28,7 @@ test("dragging has no per-movement layout reads and release needs no JS paint lo
   Element.prototype.getBoundingClientRect=function(){if(this.classList.contains("sakana-widget-main"))(window as any).__reads++;return old.call(this)};
  });
  await drag(page);
+ await expect(page.locator(".nz-sakana-rod")).toHaveCount(0);
  const img=page.locator(".sakana-widget-img");
  await expect.poll(()=>img.evaluate(e=>e.getAnimations().length)).toBe(1);
  expect(await page.evaluate(()=>(window as any).__reads)).toBe(0);
@@ -66,15 +69,30 @@ test("rapid reversal, recapture, pointer cancellation and blur recover",async({p
  await drag(page,100,-40);
  await expect.poll(()=>page.locator(".sakana-widget-img").evaluate(e=>e.getAnimations().length)).toBe(1);
 });
+test("the rod setting survives character changes and switching it off removes the rod",async({page})=>{
+ await setup(page,{showRod:true});
+ const rod=page.locator(".nz-sakana-rod");
+ await drag(page);
+ await expect.poll(()=>rod.evaluate(e=>e.getAnimations().length)).toBe(1);
+ await page.getByTitle("Next Character",{exact:true}).click();
+ await expect(rod).toBeVisible();
+ await page.evaluate(()=>(window as any).setNativeConfig(["live2d"],{live2d:{provider:"sakana",showRod:false}}));
+ await expect(rod).toHaveCount(0);
+ await expect(page.locator(".sakana-widget-img")).toBeVisible();
+});
 test("role changes, image scales, auto mode and close still work",async({page})=>{
  await setup(page,{autoMotion:true});
  await expect.poll(()=>page.locator(".sakana-widget-img").evaluate(e=>e.getAnimations().length),{timeout:6500}).toBe(1);
  await page.getByTitle("Next Character",{exact:true}).click();
  await expect(page.locator("#nz-sakana-widget")).toHaveAttribute("data-character","chisato");
+ await expect(page.locator(".nz-sakana-rod")).toHaveCount(0);
  await expect(page.locator(".nz-sakana-artwork")).toHaveCount(0);
  await page.getByTitle("Next Character",{exact:true}).click();
+ await expect(page.locator("#nz-sakana-widget")).toHaveAttribute("data-character","takina");
+ await expect(page.locator(".nz-sakana-rod,.sakana-widget-canvas")).toHaveCount(0);
  await page.getByTitle("Next Character",{exact:true}).click();
  await expect(page.locator("#nz-sakana-widget")).toHaveAttribute("data-character","custom-plane");
+ await expect(page.locator(".nz-sakana-rod")).toHaveCount(0);
  await expect(page.locator(".nz-sakana-artwork")).toHaveCSS("background-size","contain");
  await drag(page,90,-50);
  await page.getByTitle("Close",{exact:true}).click();
