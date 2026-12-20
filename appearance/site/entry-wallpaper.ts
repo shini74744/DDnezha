@@ -3,6 +3,9 @@
 export interface EntryWallpaper {
 	key: string;
 	index: number;
+	skipped?: number;
+	deadline?: number;
+	stop?: () => void;
 	element: HTMLImageElement | HTMLVideoElement;
 }
 declare global {

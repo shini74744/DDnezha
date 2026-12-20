@@ -51,8 +51,10 @@ export function NativeBackground(){
    setBackgroundPeakCut(plan.peak);
    if(signature===previous)return;
    previous=signature;
-   const start=entryWallpaper(key)?.index ?? Math.floor(Math.random()*plan.media.length);
-   const items=plan.media.slice(start).concat(plan.media.slice(0,start));
+   const entry=entryWallpaper(key);
+   entry?.stop?.();
+   const start=entry?.index ?? Math.floor(Math.random()*plan.media.length);
+   const items=plan.media.slice(start).concat(plan.media.slice(0,start)).slice(0,plan.media.length-(entry?.skipped??0));
    setSelection(s=>s?.key===key?{...s,load}:{items,key,label:plan.label,index:0,load});
    setNotice(f.showScheduleNotice&&plan.key.startsWith("schedule:")?plan.label:"");
    scope.clearTimeout(noticeTimer);
@@ -76,7 +78,7 @@ export function NativeBackground(){
   })();
   return()=>{scope.dispose();setBackgroundPeakCut(false)};
  },[f]);
- const next=()=>setSelection(s=>s?{...s,index:s.index+1}:s);
+ const next=()=>setSelection(s=>s && s.key===selection?.key && s.index===selection.index?{...s,index:s.index+1}:s);
  if(!f.enabled||!selection?.items.length)return null;
  // A single clipped backdrop keeps the metrics in the normal scroll layer.
  // Use the ordinary per-card filter until the grid has a valid outline.
@@ -98,7 +100,7 @@ export function NativeBackground(){
     -webkit-backdrop-filter:blur(${f.darkBlur}px);backdrop-filter:blur(${f.darkBlur}px)
    }
   `}</style>
-  <BackgroundMedia media={media} source={selection.key} load={selection.load} onFailure={next}/>
+  <BackgroundMedia media={media} source={selection.key} attempt={selection.index} load={selection.load} onFailure={next}/>
   {notice&&<div className="nz-night-tip" translate="no">{notice}已开启</div>}
  </>;
 }

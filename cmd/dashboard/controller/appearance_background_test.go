@@ -36,6 +36,43 @@ func TestBackgroundPolicyValidation(t *testing.T) {
 	require.NoError(t, validate(map[string]any{"enabled": true, "nightStart": 1, "nightEnd": 6, "nightEnabled": true, "nightImages": []any{"https://example.test/old.png"}}))
 }
 
+func TestBackgroundMediaTimeout(t *testing.T) {
+	for _, field := range []string{"desktopMedia", "mobileMedia", "chinaMedia", "regionMobileMedia"} {
+		item := map[string]any{"src": "https://example.test/bg", "type": "auto"}
+		background := map[string]any{"enabled": true, field: []any{item}}
+		if field == "mobileMedia" {
+			background = map[string]any{"enabled": true, "scheduleRules": []any{map[string]any{
+				"name": "test", "enabled": true, "start": "22:00", "end": "06:00",
+				"desktopMedia": []any{}, "mobileMedia": []any{item},
+			}}}
+		}
+		check := func() (string, error) {
+			raw, err := json.Marshal(map[string]any{"version": 1, "enabled": true, "features": map[string]any{"background": background}})
+			require.NoError(t, err)
+			result, err := validateAppearance(raw)
+			return string(result), err
+		}
+		_, err := check()
+		require.NoError(t, err)
+		for _, seconds := range []int{0, 5, 3600} {
+			item["timeoutSeconds"] = seconds
+			saved, err := check()
+			require.NoError(t, err)
+			require.Contains(t, saved, "timeoutSeconds")
+		}
+		for _, invalid := range []any{-1, 1.5, 3601, "5", nil, true} {
+			item["timeoutSeconds"] = invalid
+			_, err := check()
+			require.Error(t, err)
+		}
+		item["timeoutSeconds"] = 5
+		delete(item, "src")
+		_, err = check()
+		require.Error(t, err)
+	}
+	require.Error(t, validateAppearanceFields(map[string]map[string]any{"background": {"timeoutSeconds": float64(5)}}))
+}
+
 func TestBackgroundLoadSettings(t *testing.T) {
 	check := func(f map[string]any) (json.RawMessage, error) {
 		f["enabled"] = true

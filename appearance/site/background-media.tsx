@@ -11,10 +11,10 @@ type Layer = {
 	load: BackgroundLoad;
 	phase: "loading" | "revealing" | "visible";
 };
-type Props = { media?: Media; source: string; load?: BackgroundLoad; onFailure: () => void };
+type Props = { media?: Media; source: string; attempt?: number; load?: BackgroundLoad; onFailure: () => void };
 
 // Reuse the decoded media node; never request a random endpoint twice.
-export function BackgroundMedia({ media, source, load = defaultBackgroundLoad, onFailure }: Props) {
+export function BackgroundMedia({ media, source, attempt = 0, load = defaultBackgroundLoad, onFailure }: Props) {
 	const latestLoad = useRef(load);
 	latestLoad.current = load;
 	const [layers, setLayers] = useState<Layer[]>([]);
@@ -24,6 +24,7 @@ export function BackgroundMedia({ media, source, load = defaultBackgroundLoad, o
 	const failure = useRef(onFailure);
 	failure.current = onFailure;
 	const src = media?.src,
+		timeoutSeconds = media?.timeoutSeconds,
 		type = media?.type;
 	useEffect(() => {
 		const id = ++sequence.current;
@@ -31,10 +32,10 @@ export function BackgroundMedia({ media, source, load = defaultBackgroundLoad, o
 		setLayers((previous) => [
 			...previous.filter((layer) => layer.id === visible.current),
 			...(src && type
-				? [{ id, media: { src, type }, source, load: latestLoad.current, phase: "loading" as const }]
+				? [{ id, media: { src, type, timeoutSeconds }, source, load: latestLoad.current, phase: "loading" as const }]
 				: []),
 		]);
-	}, [src, type, source]);
+	}, [src, type, source, timeoutSeconds, attempt]);
 	const ready = useCallback((id: number, alreadyVisible = false) => {
 		if (requested.current !== id || visible.current === id) return;
 		visible.current = id;
@@ -95,7 +96,6 @@ function MediaLayer({
 	onFailure: (id: number) => void;
 }) {
 	const sound = useFeature("video");
-	const [asVideo, setAsVideo] = useState(layer.media.type === "video");
 	const [muted, setMuted] = useState(true);
 	const image = useRef<HTMLImageElement>(null),
 		video = useRef<HTMLVideoElement>(null);
@@ -106,12 +106,43 @@ function MediaLayer({
 			if (--mountedMedia === 0) document.documentElement.removeAttribute("data-nz-media");
 		};
 	}, []);
-	const [entryElement] = useState(() => {
+	const [request] = useState(() => {
 		const entry = entryWallpaper(layer.source);
-		return entry?.element.getAttribute("src") === layer.media.src ? entry.element : undefined;
+		const match = entry?.element.getAttribute("src") === layer.media.src ? entry : undefined;
+		const continued = !!match?.element.hasAttribute("data-entry-loaded");
+		const seconds = layer.media.timeoutSeconds;
+		return {
+			element: match?.element, continued,
+			deadline: !continued && seconds ? match?.deadline ?? performance.now() + seconds * 1000 : 0,
+		};
 	});
+	const {element: entryElement, continued, deadline} = request;
+	const [asVideo, setAsVideo] = useState(layer.media.type === "video" || entryElement instanceof HTMLVideoElement);
 	const adopted = entryElement && (entryElement instanceof HTMLVideoElement) === asVideo ? entryElement : undefined;
-	const continued = !!adopted?.hasAttribute("data-entry-loaded");
+	// One budget covers both probes of an auto URL and the atlas preload.
+	// Check the clock on completion too, since a busy or hidden tab can delay timers.
+	const timeout = useRef<number | undefined>(undefined);
+	const accepted = useRef(false);
+	const accept = useCallback(() => {
+		if (!accepted.current && deadline && performance.now() >= deadline) {
+			onFailure(layer.id);
+			return false;
+		}
+		accepted.current = true;
+		window.clearTimeout(timeout.current);
+		return true;
+	}, [deadline, layer.id, onFailure]);
+	useLayoutEffect(() => {
+		if (!deadline || accepted.current) return;
+		const expire = () => {
+			if (accepted.current) return;
+			const remaining = deadline - performance.now();
+			if (remaining <= 0) onFailure(layer.id);
+			else timeout.current = window.setTimeout(expire, Math.ceil(remaining));
+		};
+		expire();
+		return () => window.clearTimeout(timeout.current);
+	}, [deadline, layer.id, onFailure]);
 	useLayoutEffect(() => {
 		if (!adopted || !host.current) return;
 		host.current.append(adopted);
@@ -139,7 +170,7 @@ function MediaLayer({
 			decoding = true;
 			try {
 				if (typeof target.decode === "function") await target.decode();
-				if (!cancelled) onReady(layer.id, continued);
+				if (!cancelled && accept()) onReady(layer.id, continued);
 			} catch {
 				failed();
 			}
@@ -155,7 +186,7 @@ function MediaLayer({
 			target.removeEventListener("load", loaded);
 			target.removeEventListener("error", failed);
 		};
-	}, [asVideo, layer.id, layer.media.type, onReady, onFailure, continued]);
+	}, [asVideo, layer.id, layer.media.type, onReady, onFailure, continued, accept]);
 	useEffect(() => {
 		if (!asVideo) return;
 		const target = video.current;
@@ -167,7 +198,7 @@ function MediaLayer({
 			if (!cancelled && target.readyState >= 2) onReady(layer.id, continued);
 		};
 		const ready = () => {
-			if (cancelled || target.readyState < 2) return;
+			if (cancelled || target.readyState < 2 || !accept()) return;
 			if (
 				typeof target.requestVideoFrameCallback === "function" &&
 				!target.paused
@@ -199,7 +230,7 @@ function MediaLayer({
 			target.removeEventListener("error", failed);
 			target.pause();
 		};
-	}, [asVideo, layer.id, onReady, onFailure, continued]);
+	}, [asVideo, layer.id, onReady, onFailure, continued, accept]);
 	useEffect(() => {
 		if (layer.phase !== "revealing") return;
 		// Finish an interrupted reveal before its mask can replay on resume.

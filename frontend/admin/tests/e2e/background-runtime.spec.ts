@@ -15,7 +15,12 @@ test("time boundary and responsive sources switch without refresh",async({page})
  await expect(page.locator(".nz-media").last().locator("img")).toHaveAttribute("src",origin+"/media/day.png");
  await page.clock.fastForward(4000);
  await expect(page.locator(".nz-media").last().locator("img")).toHaveAttribute("src",origin+"/media/night.png");
- await page.setViewportSize({width:390,height:844});await page.clock.runFor(50);
+ // Observe the actual viewport event, then advance past the 150 ms resize
+ // debounce but stay below the next one-second schedule poll.
+ await page.evaluate(()=>{(window as any).resized=new Promise<void>(resolve=>window.addEventListener("resize",()=>resolve(),{once:true}))});
+ await page.setViewportSize({width:390,height:844});
+ await page.evaluate(()=>(window as any).resized);
+ await page.clock.runFor(160);
  await expect(page.locator(".nz-media").last().locator("img")).toHaveAttribute("src",origin+"/media/night-mobile.png");
  await page.screenshot({path:"test-results/background-mobile.png"});
 });

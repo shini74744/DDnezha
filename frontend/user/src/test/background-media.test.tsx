@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { prepareEntry } from "../lib/atlas-entry-appearance";
 import { BackgroundMedia } from "@appearance/site/background-media";
 import { WallpaperHost, useHostedWallpaper } from "@appearance/site/background";
 import { AppearanceProvider } from "@appearance/site/context";
@@ -40,6 +41,108 @@ afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
+it("allows unlimited loading by default and stops timing when decoding finishes", async () => {
+	const fail = vi.fn();
+	const view = render(ui(img("legacy"), fail));
+	act(() => vi.advanceTimersByTime(60000));
+	expect(fail).not.toHaveBeenCalled();
+	view.rerender(ui({ ...img("fast"), timeoutSeconds: 1 }, fail, {effect:"fade",duration:10}));
+	act(() => vi.advanceTimersByTime(900));
+	await load(view.container.querySelector("img")!);
+	act(() => vi.advanceTimersByTime(12000));
+	expect(fail).not.toHaveBeenCalled();
+	expect(phase(view.container.querySelector("img")!)).toBe("visible");
+});
+
+it("shares a single deadline across automatic image and video probes", () => {
+	const fail = vi.fn();
+	const view = render(ui({ ...movie, type:"auto", timeoutSeconds:5 }, fail));
+	act(() => vi.advanceTimersByTime(4200));
+	fireEvent.error(view.container.querySelector("img")!);
+	const video = view.container.querySelector("video")!;
+	act(() => vi.advanceTimersByTime(799));
+	expect(fail).not.toHaveBeenCalled();
+	act(() => vi.advanceTimersByTime(1));
+	expect(fail).toHaveBeenCalledTimes(1);
+	Object.defineProperty(video,"readyState",{value:3});
+	fireEvent.loadedData(video);
+	fireEvent.error(video);
+	expect(fail).toHaveBeenCalledTimes(1);
+	expect(phase(video)).toBe("loading");
+});
+
+it("rejects a late decode even if the timer has not run yet", async () => {
+	const clock = vi.spyOn(performance,"now").mockReturnValue(500);
+	const fail = vi.fn();
+	const view = render(ui({ ...img("late"), timeoutSeconds:5 }, fail));
+	const image = view.container.querySelector("img")!;
+	clock.mockReturnValue(5501);
+	await load(image);
+	expect(fail).toHaveBeenCalledTimes(1);
+	expect(phase(image)).toBe("loading");
+});
+
+it("cleans up a replaced timer and accepts the first playable video frame", () => {
+	const fail = vi.fn();
+	const view = render(ui({ ...img("slow"), timeoutSeconds:1 }, fail));
+	act(() => vi.advanceTimersByTime(800));
+	view.rerender(ui({ ...movie, timeoutSeconds:2 },fail));
+	act(() => vi.advanceTimersByTime(1500));
+	const video = view.container.querySelector("video")!;
+	Object.defineProperty(video,"readyState",{value:2});
+	fireEvent.loadedData(video);
+	act(() => vi.advanceTimersByTime(9000));
+	expect(phase(video)).toBe("visible");
+	expect(fail).not.toHaveBeenCalled();
+});
+
+it("adopts the remaining deadline from the atlas preload", () => {
+	const fail = vi.fn(), media = {...img("early"),timeoutSeconds:5};
+	const element = new Image();
+	element.src = media.src;
+	window.atlasEntryWallpaper = {key:"desktop",index:0,element,deadline:performance.now()+400};
+	const view = render(ui(media,fail));
+	act(() => vi.advanceTimersByTime(400));
+	expect(fail).toHaveBeenCalledTimes(1);
+	view.unmount();
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+it("skips expired atlas preloads before handoff and never retries them", async () => {
+	const c=defaults();
+	c.enabled=true;
+	const first={...img("preload"),timeoutSeconds:2};
+	const last={...movie,timeoutSeconds:3};
+	Object.assign(c.features.background,{
+		enabled:true,regionEnabled:false,scheduleEnabled:false,desktopMedia:[first,last],mobileMedia:[],
+	});
+	const frame=document.createElement("div");
+	frame.id="atlas-firstpaint";
+	frame.innerHTML='<div class="af-entry"></div>';
+	document.body.append(frame);
+	vi.spyOn(Math,"random").mockReturnValue(0);
+	try {
+		prepareEntry({data:{config:{appearance_config:JSON.stringify(c)}}} as Parameters<typeof prepareEntry>[0]);
+		const stale=frame.querySelector("img")!;
+		expect(stale.src).toBe(first.src);
+		act(()=>vi.advanceTimersByTime(2000));
+		const video=frame.querySelector("video")!;
+		expect(video.src).toBe(last.src);
+		await load(stale);
+		expect(stale.hasAttribute("data-entry-loaded")).toBe(false);
+		act(()=>vi.advanceTimersByTime(2500));
+		const view=render(<WallpaperHost><AppearanceProvider raw={JSON.stringify(c)}><Skin pending={false}/></AppearanceProvider></WallpaperHost>);
+		expect(view.container.querySelector("video")).toBe(video);
+		act(()=>vi.advanceTimersByTime(500));
+		expect(view.container.querySelector(".nz-media")).toBeNull();
+		act(()=>vi.advanceTimersByTime(5000));
+		expect(view.container.querySelector(".nz-media")).toBeNull();
+	} finally {
+		frame.remove();
+		delete window.atlasEntryWallpaper;
+	}
+});
+
 function Skin({pending}: {pending: boolean}) {
 	useHostedWallpaper(pending, false);
 	return null;

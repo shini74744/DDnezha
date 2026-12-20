@@ -7,14 +7,24 @@ import {Button} from "@/components/ui/button";
 import {mediaLines,parseMediaLines,readPath,type Media,type ScheduleRule} from "@appearance/admin/settings/background-config";
 import type {Feature} from "@appearance/admin/settings/appearance-config";
 import {backgroundLoadEffects} from "@appearance/admin/settings/background-load";
-export function MediaLines({label,value,onChange}:{label:string;value:Media[];onChange:(next:Media[])=>void}){
- const [text,setText]=useState(()=>mediaLines(value)),last=useRef(JSON.stringify(value));
- useEffect(()=>{const serialized=JSON.stringify(value);if(last.current!==serialized){last.current=serialized;setText(mediaLines(value))}},[value]);
- return <label className="block space-y-2"><span>{label}（每行一条）</span><Textarea aria-label={label} rows={4} value={text} placeholder={"https://example.com/background.jpg\nhttps://example.com/background.mp4"} onChange={e=>{setText(e.target.value);const next=parseMediaLines(e.target.value,value);last.current=JSON.stringify(next);onChange(next)}}/></label>;
+import {MediaTimeout,withTimeout} from "./media-timeout";
+export function MediaLines({label,value,onChange,applyAll}:{label:string;value:Media[];onChange:(next:Media[])=>void;applyAll?:(seconds:number)=>void}){
+ const [text,setText]=useState(()=>mediaLines(value)),last=useRef(mediaLines(value));
+ useEffect(()=>{const lines=mediaLines(value);if(last.current!==lines){last.current=lines;setText(lines)}},[value]);
+ return <div className="min-w-0 space-y-2">
+  <label className="block space-y-2"><span>{label}（每行一条）</span><Textarea aria-label={label} rows={4} value={text} placeholder={"https://example.com/background.jpg\nhttps://example.com/background.mp4"} onChange={e=>{setText(e.target.value);const next=parseMediaLines(e.target.value,value);last.current=mediaLines(next);onChange(next)}}/></label>
+  <MediaTimeout label={label} value={value} onChange={onChange} applyAll={applyAll}/>
+ </div>;
 }
 export function BackgroundSettings({value:f,sound,onChange,onSoundChange}:{value:Feature;sound:Feature;onChange:(f:Feature)=>void;onSoundChange:(f:Feature)=>void}){
  const [lookup,setLookup]=useState(""),[testing,setTesting]=useState(false);
  const update=(key:string,value:unknown)=>onChange({...f,[key]:value});
+ const applyAll=(seconds:number)=>{
+  const apply=(list:Media[])=>list.map(item=>withTimeout(item,seconds));
+  onChange({...f,desktopMedia:apply(f.desktopMedia),mobileMedia:apply(f.mobileMedia),
+   chinaMedia:apply(f.chinaMedia),regionMobileMedia:apply(f.regionMobileMedia),
+   scheduleRules:f.scheduleRules.map((r:ScheduleRule)=>({...r,desktopMedia:apply(r.desktopMedia),mobileMedia:apply(r.mobileMedia)}))});
+ };
  const toggle=(key:string,label:string)=><label className="flex items-center justify-between gap-3"><span>{label}</span><Switch aria-label={label} checked={f[key]} onCheckedChange={v=>update(key,v)}/></label>;
  const field=(key:string,label:string,type="text")=><label className="block space-y-1"><span>{label}</span><Input aria-label={label} type={type} value={f[key]} onChange={e=>update(key,type==="number"?Number(e.target.value):e.target.value)}/></label>;
  const textList=(key:string,label:string)=><label className="block space-y-1"><span>{label}（逗号或换行分隔）</span><Textarea aria-label={label} value={f[key].join(", ")} onChange={e=>update(key,e.target.value.split(/[,，\n]/).map((v:string)=>v.trim()))}/></label>;
@@ -24,10 +34,11 @@ export function BackgroundSettings({value:f,sound,onChange,onSoundChange}:{value
   <AppearanceSection title="背景地址" description={`电脑 ${f.desktopMedia.length} 条；手机 ${f.mobileMedia.length?f.mobileMedia.length+" 条":"沿用电脑背景"}`} headingLevel={3}><div className="space-y-4">
   <p className="text-sm text-muted-foreground">每行填写一个直接返回图片或视频的地址，可混合使用。进入页面随机选择一条，加载失败尝试下一条；HTTPS 站点建议填写 HTTPS 地址。</p>
   <div className="grid gap-4 md:grid-cols-2">
-   <MediaLines label="电脑背景地址" value={f.desktopMedia} onChange={v=>update("desktopMedia",v)}/>
-   <MediaLines label="手机背景地址" value={f.mobileMedia} onChange={v=>update("mobileMedia",v)}/>
+   <MediaLines label="电脑背景地址" value={f.desktopMedia} onChange={v=>update("desktopMedia",v)} applyAll={applyAll}/>
+   <MediaLines label="手机背景地址" value={f.mobileMedia} onChange={v=>update("mobileMedia",v)} applyAll={applyAll}/>
   </div>
-  <p className="text-sm text-muted-foreground">手机列表留空时使用电脑列表。旧地址的图片/视频类型保留，新地址自动识别。</p>
+  <p className="text-sm text-muted-foreground">超时后换下一条，留空或填 0 不限时。填写秒数可统一本列，展开后可逐条调整或应用到全部背景。</p>
+  <p className="text-sm text-muted-foreground">手机列表留空时沿用电脑地址和超时设置。旧地址保留原类型，新地址自动识别。</p>
   </div></AppearanceSection>
 
   <AppearanceSection title="分时背景" description={f.scheduleEnabled?`已启用 · ${f.scheduleRules.filter((r:ScheduleRule)=>r.enabled).length} 条规则 · ${f.timezone}`:"未启用 · 按时段选择背景"} headingLevel={3}><div className="space-y-4">

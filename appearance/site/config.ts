@@ -4,6 +4,7 @@ import {validateVisitorIP} from "./visitor-ip-config";
 import {upgradeSpeed} from "./speed-config";
 import manifestData from "../defaults/manifest.json";
 import {validateGreetingClock} from "./greeting-clock";
+import {mediaSample} from "../shared/background-timeout";
 import {upgradeBackground, validateBackground} from "./background-config";
 export type Feature = { enabled: boolean; [key: string]: any };
 export type AppearanceConfig = {
@@ -64,7 +65,7 @@ function check(key: string, value: any, sample: any): void {
 	if (Array.isArray(sample)) {
 		if (!Array.isArray(value) || value.length > 256)
 			throw Error(key + " 必须为不超过 256 项的列表");
-		if(key!=="customCharacters")for (const item of value) check(key, item, sample[0]);
+		if(key!=="customCharacters")for (const item of value) check(key, item, mediaSample(key, item, sample[0]));
 		return;
 	}
 	if (sample && typeof sample === "object") {

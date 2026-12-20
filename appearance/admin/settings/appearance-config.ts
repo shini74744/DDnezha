@@ -1,3 +1,4 @@
+import {mediaSample} from "../../shared/background-timeout";
 import {upgradeFont, validateAppearanceOptions} from "../../shared/appearance-options";
 import {validateMascot} from "./mascot-config";
 import {validateVisitorIP} from "./visitor-ip-config";
@@ -24,7 +25,7 @@ export function normalize(raw?:string|AppearanceConfig):AppearanceConfig{
 }
 const urlKey=/(url|logo|illustration|^link$|^src$|images$|^regionApi$|^cdnPath$)/i;
 function check(key:string,value:any,sample:any):void{
- if(Array.isArray(sample)){if(!Array.isArray(value)||value.length>256)throw Error(key+" 必须为不超过 256 项的列表");if(key!=="customCharacters")for(const item of value)check(key,item,sample[0]);return}
+ if(Array.isArray(sample)){if(!Array.isArray(value)||value.length>256)throw Error(key+" 必须为不超过 256 项的列表");if(key!=="customCharacters")for(const item of value)check(key,item,mediaSample(key,item,sample[0]));return}
  if(sample&&typeof sample==="object"){if(!value||typeof value!=="object"||Array.isArray(value))throw Error(key+" 必须为对象");for(const k of Object.keys(value))if(!(k in sample))throw Error(key+"."+k+" 为未知参数");for(const k of Object.keys(sample))check(k,value[k],sample[k]);return}
  if(typeof value!==typeof sample)throw Error(key+" 类型错误");
  if(typeof value==="number"&&(!Number.isFinite(value)||Math.abs(value)>31536000000))throw Error(key+" 数字无效");

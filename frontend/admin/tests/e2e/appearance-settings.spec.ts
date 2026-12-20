@@ -135,6 +135,41 @@ test("exact legacy migration carries parameters and supplies atomic replacement 
     expect(updates[0].config.enabled).toBe(true)
 })
 
+for (const width of [1440,390,320]) test("background timeout editor persists independent limits at "+width, async ({page})=>{
+    await page.setViewportSize({width,height:900})
+    const {updates}=await setup(page)
+    await page.getByRole("button",{name:"背景图片与视频",exact:true}).click()
+    await page.getByRole("button",{name:"背景地址",exact:true}).click()
+    const desktop=page.getByLabel("电脑背景地址",{exact:true})
+    await desktop.fill("https://example.test/a.jpg\nhttps://example.test/b.mp4\nhttps://example.test/api?name="+"x".repeat(150))
+    await page.getByLabel("手机背景地址",{exact:true}).fill("https://example.test/a.jpg")
+    const batch=page.getByLabel("电脑背景地址加载超时（秒）",{exact:true})
+    await expect(batch).toHaveValue("")
+    await batch.fill("5")
+    await page.getByRole("button",{name:"电脑背景地址逐条设置"}).click()
+    await page.getByRole("button",{name:"5 秒应用到全部背景"}).click()
+    const single=page.getByLabel("电脑背景地址第 2 条加载超时（秒）")
+    await single.fill("9")
+    const phone=page.getByLabel("手机背景地址加载超时（秒）")
+    await expect(phone).toHaveValue("5")
+    await phone.fill("3")
+    const section=desktop.locator("xpath=ancestor::section[1]")
+    await section.evaluate(el=>el.scrollIntoView({block:"start"}))
+    expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    await page.screenshot({path:"test-results/timeouts-"+width+".png"})
+    await page.evaluate(()=>document.documentElement.classList.add("dark"))
+    await page.screenshot({path:"test-results/timeouts-dark-"+width+".png"})
+    await page.getByRole("button",{name:"保存美化设置",exact:true}).click()
+    await expect.poll(()=>updates.length).toBe(1)
+    const f=updates[0].config.features.background
+    expect(f.desktopMedia.map((m:any)=>m.timeoutSeconds)).toEqual([5,9,5])
+    expect(f.mobileMedia[0].timeoutSeconds).toBe(3)
+    expect(f.chinaMedia[0].timeoutSeconds).toBe(5)
+    await page.getByRole("button",{name:"重新读取",exact:true}).click()
+    await expect(single).toHaveValue("9")
+    await expect(phone).toHaveValue("3")
+})
+
 test("background editor saves multiline media, ordered schedules and region settings", async ({
     page,
 }) => {

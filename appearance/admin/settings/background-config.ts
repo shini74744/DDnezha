@@ -1,11 +1,15 @@
 // Shared by the default frontend and the admin settings editor.
 import {validateBackgroundLoad} from "./background-load";
-export type Media = {type:"auto"|"image"|"video";src:string};
+export type Media = {type:"auto"|"image"|"video";src:string;timeoutSeconds?:number};
 export type ScheduleRule = {name:string;enabled:boolean;start:string;end:string;desktopMedia:Media[];mobileMedia:Media[]};
 export function mediaLines(items:Media[]):string { return items.map(item=>item.src).join("\n"); }
 export function parseMediaLines(text:string, previous:Media[]=[]):Media[] {
- const known=new Map(previous.map(item=>[item.src,item.type]));
- return text.split(/\r?\n/).map(src=>src.trim()).filter(Boolean).map(src=>({src,type:known.get(src)||inferMediaType(src)}));
+ const known=new Map<string,Media[]>();
+ for(const item of previous){
+  const entries=known.get(item.src);
+  if(entries)entries.push(item);else known.set(item.src,[item]);
+ }
+ return text.split(/\r?\n/).map(src=>src.trim()).filter(Boolean).map(src=>known.get(src)?.shift()??{src,type:inferMediaType(src)});
 }
 export function inferMediaType(src:string):Media["type"] {
  try {

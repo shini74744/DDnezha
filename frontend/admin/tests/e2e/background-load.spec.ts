@@ -14,6 +14,62 @@ test.beforeAll(async({browser})=>{
   await new Promise(r=>setTimeout(r,600));rec.stop();clearInterval(timer);stream.getTracks().forEach(t=>t.stop());return result;
  }));await page.close();
 });
+for(const [width,type] of [[1440,"image"],[390,"video"]] as const)
+test("background timeout switches once and rejects late "+type,async({page})=>{
+ await page.setViewportSize({width,height:860});
+ await open(page);
+ const errors:string[]=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ const slow=origin+"/slow-"+type;
+ const fast=origin+(type==="video"?"/fixture-fast.svg":"/fixture.webm");
+ let started=0,ended=0;
+ let unblock!:()=>void;
+ const pending=new Promise<void>(resolve=>{unblock=resolve});
+ await page.route(slow,async route=>{
+  started ||= Date.now();
+  await pending;
+  await route.fulfill(type==="video"?{contentType:"video/webm",body:movie}:{contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>'}).catch(()=>{});
+ });
+ page.on("request",r=>{if(r.url()===fast)ended ||= Date.now()});
+ await page.evaluate(({slow,fast,type})=>{
+  Math.random=()=>0;
+  (window as any).setNativeConfig(["background","video"],{background:{
+   regionEnabled:false,scheduleEnabled:false,desktopLoadEffect:"none",mobileLoadEffect:"none",
+   desktopMedia:[{src:slow,type,timeoutSeconds:5},{src:fast,type:type==="video"?"image":"video",timeoutSeconds:2}],mobileMedia:[],
+  }});
+ },{slow,fast,type});
+ const active=page.locator('[data-background-phase="visible"] :is(img,video)');
+ try{
+  await expect(page.locator(".nz-media "+(type==="video"?"video":"img"))).toHaveAttribute("src",slow);
+  await expect(active).toHaveAttribute("src",fast,{timeout:8500});
+  expect(started).toBeGreaterThan(0);
+  console.log(type+" timeout (ms) "+(ended-started));
+  expect(ended-started).toBeGreaterThan(4600);
+  expect(ended-started).toBeLessThan(6200);
+ }finally{unblock()}
+ await page.waitForTimeout(2300);
+ await expect(active).toHaveAttribute("src",fast);
+ await expect(page.locator(".nz-media")).toHaveCount(1);
+ expect(errors).toEqual([]);
+});
+
+test("repeated URLs exhaust the list without looping or clearing a visible background",async({page})=>{
+ await open(page);
+ await configure(page,"none",0);
+ const visible=page.locator('[data-background-phase="visible"] img');
+ await expect(visible).toHaveAttribute("src",origin+"/fixture-none.svg");
+ await page.route(origin+"/fail",route=>route.abort());
+ await page.evaluate(origin=>{
+  (window as any).setNativeConfig(["background"],{background:{
+   regionEnabled:false,scheduleEnabled:false,desktopMedia:Array(2).fill({type:"image",src:origin+"/fail",timeoutSeconds:1})
+  }});
+ },origin);
+ await expect.poll(()=>page.locator(".nz-media").count()).toBe(1);
+ await page.waitForTimeout(1600);
+ await expect(visible).toHaveAttribute("src",origin+"/fixture-none.svg");
+ await expect(page.locator(".nz-media")).toHaveCount(1);
+});
+
 async function open(page:any){
  await page.route(origin+"/fixture-*.svg",async(route:any)=>route.fulfill({contentType:"image/svg+xml",body:'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#168da8"/><circle cx="200" cy="200" r="100" fill="#fc7"/></svg>'}));
  await page.route(origin+"/fixture.webm",async(route:any)=>route.fulfill({contentType:"video/webm",body:movie}));

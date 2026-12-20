@@ -136,6 +136,14 @@ func validateAppearanceValue(key string, value, prototype any) error {
 			return fmt.Errorf("%s must be an object", key)
 		}
 		for name, item := range object {
+			// Optional on media only. Older address lists have no deadline.
+			if name == "timeoutSeconds" && (key == "desktopMedia" || key == "mobileMedia" || key == "chinaMedia" || key == "regionMobileMedia") {
+				seconds, ok := item.(float64)
+				if !ok || seconds < 0 || seconds > 3600 || math.Trunc(seconds) != seconds {
+					return fmt.Errorf("background timeout must be an integer from 0 to 3600 seconds")
+				}
+				continue
+			}
 			sample, exists := expected[name]
 			if !exists {
 				return fmt.Errorf("unknown field %s.%s", key, name)

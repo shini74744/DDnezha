@@ -21,25 +21,64 @@ export function prepareEntry(settings: Awaited<Window["atlasEntrySettings"]>) {
 	if (!background.enabled) return;
 	const mobile = /Android|iPhone|iPad|iPod|Windows Phone|Mobi/i.test(navigator.userAgent) || innerWidth < 768;
 	const plan = selectBackground(background, mobile, false);
-	const index = Math.floor(Math.random() * plan.media.length);
-	const media = plan.media[index];
-	if (!media) return;
-	const element = media.type === "video" ? document.createElement("video") : new Image();
-	const loaded = () => element.setAttribute("data-entry-loaded", "");
-	if (element instanceof HTMLVideoElement) {
-		element.muted = true;
-		element.autoplay = true;
-		element.playsInline = true;
-		element.loop = true;
-		element.setAttribute("aria-hidden", "true");
-		element.addEventListener("loadeddata", loaded, { once: true });
-	} else {
-		element.alt = "";
-		element.decoding = "async";
-		element.fetchPriority = "high";
-		element.addEventListener("load", loaded, { once: true });
-	}
-	element.src = media.src;
-	frame.prepend(element);
-	window.atlasEntryWallpaper = { key: plan.key + JSON.stringify(plan.media), index, element } satisfies EntryWallpaper;
+	const key = plan.key + JSON.stringify(plan.media);
+	const start = Math.floor(Math.random() * plan.media.length);
+	const preload = (skipped: number, retryVideoUntil?: number) => {
+		const index = (start + skipped) % plan.media.length;
+		const media = plan.media[index];
+		if (!media) return;
+		const deadline = retryVideoUntil ?? (media.timeoutSeconds ? performance.now() + media.timeoutSeconds * 1000 : 0);
+		const element = media.type === "video" || retryVideoUntil !== undefined ? document.createElement("video") : new Image();
+		let timer: number | undefined;
+		let stopped = false;
+		const stop = () => {
+			stopped = true;
+			window.clearTimeout(timer);
+		};
+		const entry: EntryWallpaper = { key, index, element, skipped, deadline, stop };
+		const current = () => !stopped && window.atlasEntryWallpaper === entry;
+		const advance = (retryVideo = false) => {
+			if (!current()) return;
+			stop();
+			element.remove();
+			if (element instanceof HTMLVideoElement) element.pause();
+			if (retryVideo && (!deadline || performance.now() < deadline)) {
+				preload(skipped, deadline);
+			} else if (skipped + 1 < plan.media.length && frame.isConnected) {
+				preload(skipped + 1);
+			} else {
+				// Tell React not to restart an exhausted first-paint list.
+				entry.skipped = skipped + 1;
+				entry.index = (index + 1) % plan.media.length;
+			}
+		};
+		const loaded = async () => {
+			if (element instanceof HTMLImageElement && element.decode) {
+				try { await element.decode(); } catch { advance(media.type === "auto"); return; }
+			}
+			if (!current()) return;
+			if (deadline && performance.now() >= deadline) return advance();
+			stop();
+			element.setAttribute("data-entry-loaded", "");
+		};
+		if (element instanceof HTMLVideoElement) {
+			element.muted = true;
+			element.autoplay = true;
+			element.playsInline = true;
+			element.loop = true;
+			element.setAttribute("aria-hidden", "true");
+			element.addEventListener("loadeddata", loaded, { once: true });
+		} else {
+			element.alt = "";
+			element.decoding = "async";
+			element.fetchPriority = "high";
+			element.addEventListener("load", loaded, { once: true });
+		}
+		element.addEventListener("error", () => advance(media.type === "auto" && element instanceof HTMLImageElement), { once: true });
+		window.atlasEntryWallpaper = entry;
+		if (deadline) timer = window.setTimeout(() => advance(), Math.ceil(deadline - performance.now()));
+		element.src = media.src;
+		frame.prepend(element);
+	};
+	preload(0);
 }
