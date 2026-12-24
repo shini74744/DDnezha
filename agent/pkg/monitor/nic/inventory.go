@@ -10,8 +10,9 @@ import (
 // Inventory is read-only metadata returned with an authenticated config query.
 // It is not part of AgentConfig and never changes the sampling policy.
 type Inventory struct {
-	Available  bool        `json:"available"`
-	Interfaces []Interface `json:"interfaces"`
+	DefaultPolicy string      `json:"default_policy,omitempty"`
+	Available     bool        `json:"available"`
+	Interfaces    []Interface `json:"interfaces"`
 }
 
 type Interface struct {
@@ -49,7 +50,7 @@ func buildInventory(counters []net.IOCountersStat, metadata []net.InterfaceStat,
 	for _, info := range metadata {
 		byName[info.Name] = info
 	}
-	result := Inventory{Available: true, Interfaces: make([]Interface, 0, len(counters))}
+	result := Inventory{DefaultPolicy: "public_device", Available: true, Interfaces: make([]Interface, 0, len(counters))}
 	seen := make(map[string]bool, len(counters))
 	for _, counter := range counters {
 		name := counter.Name
@@ -57,9 +58,9 @@ func buildInventory(counters []net.IOCountersStat, metadata []net.InterfaceStat,
 			continue
 		}
 		seen[name] = true
-		row := Interface{Name: name, Kind: "unknown", State: "unknown",
-			DefaultMonitored: IsMonitored(name, nil), Monitored: IsMonitored(name, allowList)}
+		row := Interface{Name: name, Kind: "unknown", State: "unknown"}
 		if info, exists := byName[name]; exists {
+			row.DefaultMonitored = publicDevice(info, deviceBacked)
 			row.State = "down"
 			for _, flag := range info.Flags {
 				if flag == "up" {
@@ -70,6 +71,7 @@ func buildInventory(counters []net.IOCountersStat, metadata []net.InterfaceStat,
 				}
 			}
 		}
+		row.Monitored = IsMonitored(name, allowList, row.DefaultMonitored)
 		result.Interfaces = append(result.Interfaces, row)
 	}
 	sort.Slice(result.Interfaces, func(i, j int) bool { return result.Interfaces[i].Name < result.Interfaces[j].Name })

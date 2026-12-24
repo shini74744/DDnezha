@@ -22,7 +22,7 @@ func TestNetworkSelectionRebasesWithoutInventingTraffic(t *testing.T) {
 		allow, _ := ctx.Value(nic.NICKey).(map[string]bool)
 		result := nic.Sample{Interfaces: map[string]nic.Counter{}}
 		for name, c := range counters {
-			if nic.IsMonitored(name, allow) {
+			if nic.IsMonitored(name, allow, true) {
 				result.Interfaces[name] = c
 				result.In += c.In
 				result.Out += c.Out

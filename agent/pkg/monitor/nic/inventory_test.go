@@ -18,9 +18,8 @@ func TestInventoryPreservesDefaultAndExplicitSampling(t *testing.T) {
 		t.Fatal(defaults)
 	}
 	for _, row := range defaults.Interfaces {
-		want := row.Name == "enp2s0f0" || row.Name == "enp2s0f1" || row.Name == "br1204" || row.Name == "br1205" || row.Name == "ppp0"
-		if row.DefaultMonitored != want || row.Monitored != want {
-			t.Errorf("default changed for %s: %+v", row.Name, row)
+		if row.DefaultMonitored || row.Monitored {
+			t.Errorf("selected without device or address evidence: %+v", row)
 		}
 	}
 	allow := map[string]bool{"enp2s0f0": true, "enp2s0f1": true, "br1204": false, "lo": false, "missing0": true}
@@ -35,14 +34,14 @@ func TestInventoryPreservesDefaultAndExplicitSampling(t *testing.T) {
 	if !reflect.DeepEqual(allow, before) {
 		t.Fatal("discovery modified the allowlist")
 	}
-	if !IsMonitored("lo", map[string]bool{"lo": true}) {
+	if !IsMonitored("lo", map[string]bool{"lo": true}, false) {
 		t.Fatal("explicit override lost")
 	}
-	if IsMonitored("enp2s0f0", map[string]bool{"enp2s0f0": false}) {
+	if IsMonitored("enp2s0f0", map[string]bool{"enp2s0f0": false}, true) {
 		t.Fatal("all-false must not restore defaults")
 	}
-	if !IsMonitored("enp2s0f0", map[string]bool{}) {
-		t.Fatal("empty map must retain old defaults")
+	if !IsMonitored("enp2s0f0", map[string]bool{}, true) || IsMonitored("lo", nil, false) {
+		t.Fatal("empty and nil lists must use the detected default")
 	}
 }
 

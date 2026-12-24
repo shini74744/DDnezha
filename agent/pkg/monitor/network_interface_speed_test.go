@@ -34,7 +34,7 @@ func TestInterfaceRatesMatchSelectedTotalsAndHandleChanges(t *testing.T) {
 		allow, _ := ctx.Value(nic.NICKey).(map[string]bool)
 		s := nic.Sample{Interfaces: map[string]nic.Counter{}}
 		for name, c := range rows {
-			if nic.IsMonitored(name, allow) {
+			if nic.IsMonitored(name, allow, true) {
 				s.Interfaces[name] = c
 				s.In += c.In
 				s.Out += c.Out

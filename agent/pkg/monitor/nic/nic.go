@@ -2,18 +2,13 @@ package nic
 
 import (
 	"context"
-	"github.com/cloudflare/ahocorasick"
+
 	"github.com/shirou/gopsutil/v4/net"
 )
 
 type NICKeyType string
 
 const NICKey NICKeyType = "nic"
-
-var (
-	excludeNetInterfaces = []string{"lo", "tun", "docker", "veth", "br-", "vmbr", "vnet", "kube", "Meta", "tailscale", "fw", "tap"}
-	defaultMatcher       = ahocorasick.NewStringMatcher(excludeNetInterfaces)
-)
 
 type Counter struct {
 	Index   int
@@ -54,13 +49,12 @@ func GetState(ctx context.Context) (Sample, error) {
 func sampleCounters(counters []net.IOCountersStat, metadata []net.InterfaceStat, allow map[string]bool) Sample {
 	indices := make(map[string]int, len(metadata))
 	for _, row := range metadata {
-		indices[row.Name] = row.Index
+		if IsMonitored(row.Name, allow, len(allow) == 0 && publicDevice(row, deviceBacked)) {
+			indices[row.Name] = row.Index
+		}
 	}
 	result := Sample{Interfaces: make(map[string]Counter)}
 	for _, row := range counters {
-		if !IsMonitored(row.Name, allow) {
-			continue
-		}
 		index, ok := indices[row.Name]
 		if !ok {
 			continue
@@ -72,10 +66,10 @@ func sampleCounters(counters []net.IOCountersStat, metadata []net.InterfaceStat,
 	return result
 }
 
-// Preserve the original default filtering and explicit allowlist semantics.
-func IsMonitored(name string, allow map[string]bool) bool {
-	if defaultMatcher.Contains([]byte(name)) && !allow[name] {
-		return false
+// An explicit all-false list means no traffic. Only nil and {} use discovery.
+func IsMonitored(name string, allow map[string]bool, automatic bool) bool {
+	if len(allow) != 0 {
+		return allow[name]
 	}
-	return len(allow) == 0 || allow[name]
+	return automatic
 }

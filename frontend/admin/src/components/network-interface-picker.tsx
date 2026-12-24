@@ -31,6 +31,7 @@ export function NetworkInterfacePicker({
     const selected = rows.filter((row) => interfaceSelected(row, value))
     const selectedCount = selected.length
     const detected = inventory?.available === true
+    const publicOnly = detected && inventory.default_policy === "public_device"
     const hasEgress = detected && rows.some(isEgress)
     const splitRoutes = (["egress_ipv4", "egress_ipv6"] as const).some(
         (key) => rows.filter((row) => row[key]).length > 1,
@@ -63,8 +64,10 @@ export function NetworkInterfacePicker({
             <div className="mt-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                     <p className="min-w-0 text-xs leading-5 text-muted-foreground">
-                        {detected
-                            ? "提交后生效，默认按原规则筛选。"
+                        {publicOnly
+                            ? "默认统计直绑公网 IPv4 或 IPv6 的物理网卡和 VPS 主网卡。其他网卡可手动勾选，提交后生效。"
+                            : detected
+                              ? "提交后生效，默认按当前 Agent 的规则筛选。"
                             : inventory
                               ? "暂时无法读取网卡列表，现有设置保留。可手动添加网卡名称。"
                               : "当前 Agent 暂不支持网卡识别，现有设置保留。可手动添加网卡名称，升级后自动显示列表。"}
@@ -80,6 +83,11 @@ export function NetworkInterfacePicker({
                         恢复默认
                     </Button>
                 </div>
+                {publicOnly && automatic && selectedCount === 0 && (
+                    <p role="status" className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-300">
+                        未识别到直绑公网 IP 的主网卡，默认不统计流量。仅通过 NAT 上网时，请手动勾选出口网卡。
+                    </p>
+                )}
                 {hasEgress && (
                     <p className="text-xs leading-5 text-muted-foreground">
                         {splitRoutes

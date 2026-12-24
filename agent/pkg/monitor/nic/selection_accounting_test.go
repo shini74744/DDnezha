@@ -27,7 +27,7 @@ func TestSelectedInterfacesCountOnlyTheirOwnTraffic(t *testing.T) {
 		{"dial up only", map[string]bool{"ppp0": true}, 303, 41, 1},
 		{"explicit excluded bridge", map[string]bool{"br-0": true}, 404, 53, 1},
 		{"none selected", map[string]bool{"eth0": false}, 0, 0, 0},
-		{"existing default rules", nil, 606, 87, 3},
+		{"no address evidence", nil, 0, 0, 0},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

@@ -14,6 +14,7 @@ const interfaceSchema = z.object({
     monitored: z.boolean(),
 })
 const inventorySchema = z.object({
+    default_policy: z.string().optional().catch(undefined),
     available: z.boolean(),
     interfaces: z.array(interfaceSchema),
 })

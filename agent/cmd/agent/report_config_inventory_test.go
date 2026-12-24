@@ -53,7 +53,7 @@ func TestNICCheckboxConfigMergeAndRestoreDefaults(t *testing.T) {
 		t.Fatal("all-false selection lost")
 	}
 	for name := range allFalse.NICAllowlist {
-		if nic.IsMonitored(name, allFalse.NICAllowlist) {
+		if nic.IsMonitored(name, allFalse.NICAllowlist, true) {
 			t.Fatal("unchecked interface sampled", name)
 		}
 	}

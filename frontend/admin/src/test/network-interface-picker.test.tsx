@@ -41,6 +41,28 @@ beforeEach(() => {
     mocks.set.mockReset().mockResolvedValue({ success: [96] })
 })
 afterEach(cleanup)
+test("public device defaults keep NAT opt-in and restore without persisting discovery", async () => {
+    await open({
+        ...baseline,
+        network_interfaces: {
+            available: true,
+            default_policy: "public_device",
+            interfaces: [
+                { name: "ens3", kind: "virtual", state: "up", egress_ipv4: true, default_monitored: false, monitored: false },
+            ],
+        },
+    })
+    expect(screen.getByText(/未识别到直绑公网 IP/)).toBeTruthy()
+    fireEvent.click(checkbox("ens3"))
+    expect(screen.queryByText(/未识别到直绑公网 IP/)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }))
+    expect(screen.getByText(/未识别到直绑公网 IP/)).toBeTruthy()
+    fireEvent.click(checkbox("ens3"))
+    const payload = await submit()
+    expect(payload.nic_allowlist).toEqual({ ens3: true })
+    expect(payload.network_interfaces).toBeUndefined()
+    expect(payload.default_policy).toBeUndefined()
+})
 async function open(config = baseline as any) {
     mocks.get.mockResolvedValue(JSON.stringify(config))
     render(<ServerConfigCard sid={96} menuItem />)
