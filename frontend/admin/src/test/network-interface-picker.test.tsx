@@ -1,6 +1,6 @@
 import { ServerConfigCard } from "@/components/server-config"
 import { toast } from "sonner"
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), t: (key: string) => key }))
@@ -119,7 +119,7 @@ test("discovery shows existing default selection and opening never changes it", 
     expect(checkbox("br1204").getAttribute("aria-checked")).toBe("true")
     expect(checkbox("lo").getAttribute("aria-checked")).toBe("false")
     expect(screen.getByText("选择监控网卡 · 默认")).toBeTruthy()
-    expect(screen.getAllByText("物理网口")).toHaveLength(2)
+    expect(within(screen.getByRole("group", { name: "监控网卡" })).getAllByText("物理网口")).toHaveLength(2)
     expect(screen.getByText(/可能重复计数/)).toBeTruthy()
     expect(mocks.set).not.toHaveBeenCalled()
     const payload = await submit()
@@ -308,7 +308,7 @@ test("Linux-specific kinds and link rates have distinct labels", async () => {
         "WireGuard",
         "虚拟网卡（Dummy）",
     ])
-        expect(screen.getByText(label)).toBeTruthy()
+        expect(within(screen.getByRole("group", { name: "监控网卡" })).getByText(label)).toBeTruthy()
     expect(screen.getAllByText("链路 1 Gbps")).toHaveLength(kinds.length)
 })
 

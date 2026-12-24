@@ -33,6 +33,8 @@ for (const width of [320, 390, 844, 1440])
                 {
                     name: "br1204",
                     kind: "bridge",
+                    egress_ipv4: true,
+                    egress_ipv6: true,
                     state: "up",
                     default_monitored: true,
                     monitored: true,
@@ -94,7 +96,12 @@ for (const width of [320, 390, 844, 1440])
             const group = dialog.getByRole("group", { name: "监控网卡" })
             await expect(group.getByText("选择监控网卡 · 默认")).toBeVisible()
             await expect(group.locator("[data-monitor-nic-picker]")).not.toHaveAttribute("open", "")
-            await group.locator("summary").click()
+            await group.getByText("选择监控网卡 · 默认", { exact: true }).click()
+            await expect(group.getByText("公网出口 · IPv4 / IPv6")).toBeVisible()
+            await expect(group.getByText(/同一流量可能重复计数/)).toBeVisible()
+            await expect(group.getByRole("status").getByText("br1204", {exact:true})).toBeVisible()
+            expect(await group.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+            await group.screenshot({ path: info.outputPath("egress.png"), animations: "disabled" })
             await expect(
                 group.getByRole("checkbox", { name: "统计 enp2s0f0", exact: true }),
             ).toBeChecked()

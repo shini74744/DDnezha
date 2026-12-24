@@ -15,14 +15,17 @@ type Inventory struct {
 }
 
 type Interface struct {
-	Name             string `json:"name"`
-	Kind             string `json:"kind"`
-	State            string `json:"state"`
-	SpeedMbps        uint64 `json:"speed_mbps,omitempty"`
-	Parent           string `json:"parent,omitempty"`
-	Master           string `json:"master,omitempty"`
-	DefaultMonitored bool   `json:"default_monitored"`
-	Monitored        bool   `json:"monitored"`
+	Name             string   `json:"name"`
+	Kind             string   `json:"kind"`
+	State            string   `json:"state"`
+	SpeedMbps        uint64   `json:"speed_mbps,omitempty"`
+	Parent           string   `json:"parent,omitempty"`
+	Master           string   `json:"master,omitempty"`
+	EgressIPv4       bool     `json:"egress_ipv4,omitempty"`
+	EgressIPv6       bool     `json:"egress_ipv6,omitempty"`
+	ForwardTo        []string `json:"forward_to,omitempty"`
+	DefaultMonitored bool     `json:"default_monitored"`
+	Monitored        bool     `json:"monitored"`
 }
 
 func Discover(ctx context.Context, allowList map[string]bool) Inventory {
@@ -35,6 +38,9 @@ func Discover(ctx context.Context, allowList map[string]bool) Inventory {
 	metadata, _ := net.InterfacesWithContext(ctx)
 	inventory := buildInventory(counters, metadata, allowList)
 	decorateInterfaces(inventory.Interfaces)
+	if len(metadata) != 0 && ctx.Err() == nil {
+		annotateRoutes(ctx, inventory.Interfaces, metadata)
+	}
 	return inventory
 }
 

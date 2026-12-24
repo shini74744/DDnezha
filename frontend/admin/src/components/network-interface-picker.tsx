@@ -1,35 +1,18 @@
+import { EgressBadge, NetworkOverlapHint } from "@/components/network-interface-hints"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
     NICSelection,
     NetworkInventory,
-    hasOverlappingSelection,
+    interfaceKindLabel,
     interfaceRows,
     interfaceSelected,
     isAutomaticSelection,
+    isEgress,
     toggleInterface,
 } from "@/lib/network-interfaces"
 import { useId, useState } from "react"
-
-const kinds: Record<string, string> = {
-    physical: "物理网口",
-    virtual: "虚拟网卡",
-    veth: "虚拟网卡（veth）",
-    macvlan: "MACVLAN",
-    macvtap: "MACVTAP",
-    ipvlan: "IPVLAN",
-    ipvtap: "IPVTAP",
-    wireguard: "WireGuard",
-    dummy: "虚拟网卡（Dummy）",
-    bridge: "网桥",
-    bond: "聚合接口",
-    vlan: "VLAN",
-    ppp: "拨号接口",
-    loopback: "回环接口",
-    tunnel: "隧道接口",
-    unknown: "网络接口",
-}
 
 export function NetworkInterfacePicker({
     inventory,
@@ -45,8 +28,13 @@ export function NetworkInterfacePicker({
     const [error, setError] = useState("")
     const rows = interfaceRows(inventory, value)
     const automatic = isAutomaticSelection(value)
-    const selectedCount = rows.filter((row) => interfaceSelected(row, value)).length
+    const selected = rows.filter((row) => interfaceSelected(row, value))
+    const selectedCount = selected.length
     const detected = inventory?.available === true
+    const hasEgress = detected && rows.some(isEgress)
+    const splitRoutes = (["egress_ipv4", "egress_ipv6"] as const).some(
+        (key) => rows.filter((row) => row[key]).length > 1,
+    )
 
     function add() {
         const name = manualName.trim()
@@ -73,25 +61,32 @@ export function NetworkInterfacePicker({
                 选择监控网卡 · {automatic ? "默认" : "已选择 " + selectedCount + " 个网卡"}
             </summary>
             <div className="mt-3 space-y-2">
-                <div className="flex justify-end">
+                <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 text-xs leading-5 text-muted-foreground">
+                        {detected
+                            ? "提交后生效，默认按原规则筛选。"
+                            : inventory
+                              ? "暂时无法读取网卡列表，现有设置保留。可手动添加网卡名称。"
+                              : "当前 Agent 暂不支持网卡识别，现有设置保留。可手动添加网卡名称，升级后自动显示列表。"}
+                    </p>
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="min-h-9 [@media(pointer:coarse)]:min-h-11"
+                        className="min-h-9 shrink-0 [@media(pointer:coarse)]:min-h-11"
                         disabled={automatic}
                         onClick={() => onChange(null)}
                     >
                         恢复默认
                     </Button>
                 </div>
-                <p className="text-xs leading-5 text-muted-foreground">
-                    {detected
-                        ? "勾选需要统计的网卡，提交后生效。恢复默认将沿用原有筛选规则。"
-                        : inventory
-                          ? "暂时无法读取网卡列表，现有设置保留。可手动添加网卡名称。"
-                          : "当前 Agent 暂不支持网卡识别，现有设置保留。可手动添加网卡名称，升级后自动显示列表。"}
-                </p>
+                {hasEgress && (
+                    <p className="text-xs leading-5 text-muted-foreground">
+                        {splitRoutes
+                            ? "检测到多个公网出口，实际出口随目标和路由策略而变。"
+                            : "公网出口按系统路由推断，不影响勾选。"}
+                    </p>
+                )}
                 {rows.length > 0 ? (
                     <div
                         className="max-h-64 overflow-y-auto overscroll-contain rounded-md border divide-y"
@@ -119,11 +114,12 @@ export function NetworkInterfacePicker({
                                     }
                                 />
                                 <span className="min-w-0 flex-1">
-                                    <span className="block break-all text-sm font-medium">
-                                        {row.name}
+                                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <bdi className="break-all text-sm font-medium">{row.name}</bdi>
+                                        <EgressBadge row={row} />
                                     </span>
                                     <span className="flex flex-wrap gap-x-2 text-xs leading-5 text-muted-foreground">
-                                        <span>{kinds[row.kind] ?? kinds.unknown}</span>
+                                        <span>{interfaceKindLabel(row.kind) ?? "网络接口"}</span>
                                         {row.missing ? (
                                             <span>{detected ? "当前未检测到" : "已配置"}</span>
                                         ) : (
@@ -157,11 +153,10 @@ export function NetworkInterfacePicker({
                         未选择网卡，提交后将停止网络统计。恢复默认可重新启用默认统计。
                     </p>
                 )}
-                {hasOverlappingSelection(rows, value) && (
-                    <p className="text-xs leading-5 text-amber-700 dark:text-amber-400">
-                        同一路径的网卡、网桥或拨号接口可能重复计数，请按需要选择。
-                    </p>
-                )}
+                <NetworkOverlapHint
+                    rows={rows}
+                    selected={new Set(selected.filter((row) => !row.missing).map((row) => row.name))}
+                />
                 {!detected && (
                     <div className="space-y-1">
                         <div className="flex min-w-0 gap-2">

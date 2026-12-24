@@ -14,6 +14,7 @@ for (const width of [320, 390, 844, 1440])
             const interfaces = [
                 {
                     name: "enp2s0f0",
+                    egress_ipv4: true,
                     kind: "physical",
                     state: "up",
                     master: "br1204",
@@ -58,6 +59,15 @@ for (const width of [320, 390, 844, 1440])
                     default_monitored: false,
                     monitored: false,
                 },
+                {
+                    name: "Ethernet-虚拟接口-0123456789abcdef0123456789abcdef",
+                    kind: "veth",
+                    state: "up",
+                    egress_ipv4: true,
+                    egress_ipv6: true,
+                    default_monitored: false,
+                    monitored: false,
+                },
             ]
             const config = {
                 ip_report_period: 1800,
@@ -98,7 +108,17 @@ for (const width of [320, 390, 844, 1440])
             const group = dialog.getByRole("group", { name: "监控网卡" })
 
             await dialog.getByText(/首页显示网卡/).click()
+            await expect(dialog.getByText("公网出口 · IPv4", {exact:true}).filter({ visible:true })).toHaveCount(1)
             const home = dialog.locator("details").filter({hasText:"首页显示网卡"})
+            const physical = home.locator("label").filter({hasText:"enp2s0f0"})
+            await expect(physical).toHaveText(/enp2s0f0\s*物理网口\s*公网出口 · IPv4/)
+            await expect(home.locator("label").filter({hasText:"lo"})).toContainText("回环接口")
+            const long = home.locator("label").filter({hasText:"Ethernet-"})
+            await expect(long).toContainText("虚拟网卡（veth）")
+            await expect(long).toContainText("公网出口 · IPv4 / IPv6")
+            expect(await home.locator("label").evaluateAll(labels =>
+                labels.every(label => label.scrollWidth <= label.clientWidth + 1 && label.clientHeight >= 44),
+            )).toBe(true)
             await expect(home.getByRole("checkbox",{name:"首页统计 enp2s0f0",exact:true})).toBeChecked()
             await home.getByRole("checkbox",{name:"首页统计 enp2s0f1",exact:true}).check()
             await home.getByRole("button",{name:"保存首页设置"}).click()
