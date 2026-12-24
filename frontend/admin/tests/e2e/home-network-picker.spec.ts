@@ -117,7 +117,7 @@ for (const width of [320, 390, 844, 1440])
             await expect(long).toContainText("虚拟网卡（veth）")
             await expect(long).toContainText("公网出口 · IPv4 / IPv6")
             expect(await home.locator("label").evaluateAll(labels =>
-                labels.every(label => label.scrollWidth <= label.clientWidth + 1 && label.clientHeight >= 44),
+                labels.every(label => label.scrollWidth <= label.clientWidth + 1 && label.getBoundingClientRect().height >= 44),
             )).toBe(true)
             await expect(home.getByRole("checkbox",{name:"首页统计 enp2s0f0",exact:true})).toBeChecked()
             await home.getByRole("checkbox",{name:"首页统计 enp2s0f1",exact:true}).check()

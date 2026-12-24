@@ -1,6 +1,8 @@
 # DDnezha Agent
 
-基于 Nezha Agent 的自有发行版，与主面板在 **shini74744/DDnezha** 同仓库维护、分别递增版本。Agent v1.0.1 使用旧目录；v1.0.2 起改为 DDnezha 独立安装。当前 Agent **v1.0.13** 与主面板 **v0.0.38** 配套，管理入口区分为 `agent.sh` 与 `nezha.sh`。源码版本不代表线上节点已迁移，现有节点须逐实例核对并保留原 UUID／独立密钥，其他配置和服务不动。
+基于 Nezha Agent 的自有发行版，与主面板在 **shini74744/DDnezha** 同仓库维护、分别递增版本。Agent v1.0.1 使用旧目录；v1.0.2 起改为 DDnezha 独立安装。当前 Agent **v1.0.15** 可配合主面板 **v0.0.53** 使用，管理入口区分为 `agent.sh` 与 `nezha.sh`。源码版本不代表线上节点已迁移，现有节点须逐实例核对并保留原 UUID／独立密钥，其他配置和服务不动。
+
+v1.0.15 在读取配置时提供公网出口和可能重复计数的网桥路径。显示新提示需要配套的后台资源。网卡选择和流量统计规则保持不变，详见[网卡选择说明](https://github.com/shini74744/DDnezha/blob/agent-v1.0.15/docs/network-interface-selection.md)。
 
 安装、自动更新及面板触发升级只使用自有仓库，不回退旧 Agent 仓库、官方 GitHub、Gitee 或 AtomGit。旧仓库保留历史、不再发布。
 
