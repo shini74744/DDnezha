@@ -1,8 +1,8 @@
-import { ServerServicePicker } from "@/components/server-service-picker"
 import { getServerConfig, setServerConfig } from "@/api/server"
 import { HomeNetworkPicker } from "@/components/home-network-picker"
 import { NetworkInterfacePicker } from "@/components/network-interface-picker"
 import { NICChangeReminder, useNICChangeReminder } from "@/components/nic-change-reminder"
+import { ServerServicePicker } from "@/components/server-service-picker"
 import { Button, ButtonProps } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
 import { IconButton } from "@/components/xui/icon-button"
+import { useHomeNetworkDraft } from "@/hooks/use-home-network-draft"
 import { singleAgentConfigLabels } from "@/lib/agent-config-fields"
 import { completeTaskResult } from "@/lib/agent-task-result"
 import { parseNetworkInventory } from "@/lib/network-interfaces"
@@ -34,7 +35,7 @@ import { asOptionalField, cn } from "@/lib/utils"
 import { ModelServerTaskResponse } from "@/types"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { CogIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -54,7 +55,10 @@ const agentConfigSchema = z.object({
             (val) => {
                 try {
                     const partitions = JSON.parse(val)
-                    return Array.isArray(partitions) && partitions.every((item) => typeof item === "string")
+                    return (
+                        Array.isArray(partitions) &&
+                        partitions.every((item) => typeof item === "string")
+                    )
                 } catch {
                     return false
                 }
@@ -74,7 +78,9 @@ const agentConfigSchema = z.object({
 
 type AgentConfig = z.infer<typeof agentConfigSchema>
 
-async function readAgentConfig(sid: number): Promise<AgentConfig & { network_interfaces?: unknown }> {
+async function readAgentConfig(
+    sid: number,
+): Promise<AgentConfig & { network_interfaces?: unknown }> {
     const raw = await getServerConfig(sid)
     // Older panels omit data when the server is missing or its task stream is offline.
     if (raw == null || (typeof raw === "string" && !raw.trim())) {
@@ -135,7 +141,11 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
     const noticeRef = useRef(unread)
     noticeRef.current = unread
     const [openedNotice, setOpenedNotice] = useState<string>()
+    const dispatched = useRef<string | undefined>(undefined)
+    const submitting = useRef(false)
     const changeOpen = (value: boolean) => {
+        if (submitting.current) return
+        dispatched.current = undefined
         setOpenedNotice(undefined)
         if (value) {
             setLoading(true)
@@ -203,40 +213,67 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
         let active = true
         let busy = false
         const refresh = async () => {
-            if (busy || document.visibilityState === "hidden") return
+            if (
+                busy ||
+                submitting.current ||
+                dispatched.current ||
+                document.visibilityState === "hidden"
+            )
+                return
             busy = true
             try {
                 const parsed = await readAgentConfig(sid)
-                if (!active) return
+                if (!active || submitting.current || dispatched.current) return
                 const latestInventory = parseNetworkInventory(parsed.network_interfaces)
                 if (!latestInventory?.available) return
                 setInventory(latestInventory)
-                const selection = agentConfigSchema.shape.nic_allowlist.safeParse(parsed.nic_allowlist)
-                if (Object.prototype.hasOwnProperty.call(parsed, "nic_allowlist") &&
-                    selection.success && !form.getFieldState("nic_allowlist").isDirty) {
-                    form.setValue("nic_allowlist", selection.data ?? null, {shouldDirty: false})
+                const selection = agentConfigSchema.shape.nic_allowlist.safeParse(
+                    parsed.nic_allowlist,
+                )
+                if (
+                    Object.prototype.hasOwnProperty.call(parsed, "nic_allowlist") &&
+                    selection.success &&
+                    !form.getFieldState("nic_allowlist").isDirty
+                ) {
+                    form.setValue("nic_allowlist", selection.data ?? null, { shouldDirty: false })
                 }
             } catch {
                 // Keep the last complete inventory and every unsaved field.
-            } finally { busy = false }
+            } finally {
+                busy = false
+            }
         }
         const timer = window.setInterval(refresh, 10000)
-        return () => { active = false; window.clearInterval(timer) }
+        return () => {
+            active = false
+            window.clearInterval(timer)
+        }
     }, [open, loading, sid, data, form])
 
-    const onSubmit = async (values: any) => {
+    const devices = useMemo(
+        () => (open ? parseNetworkInventory(inventory) : undefined),
+        [inventory, open],
+    )
+    const { dirtyFields, isSubmitting } = form.formState
+    const editingMonitoring = !!dirtyFields.nic_allowlist
+    const home = useHomeNetworkDraft(
+        open && data && !loading ? sid : undefined,
+        devices,
+        open ? form.watch("nic_allowlist") : undefined,
+        editingMonitoring,
+    )
+
+    const blocked = home.needsChoice || (editingMonitoring && !home.ready && !home.error)
+
+    const sendAgent = async (config: string) => {
         let resp: ModelServerTaskResponse
         try {
-            values.hard_drive_partition_allowlist = values.hard_drive_partition_allowlist_raw
-                ? JSON.parse(values.hard_drive_partition_allowlist_raw)
-                : undefined
-            const { hard_drive_partition_allowlist_raw: _raw, ...config } = values
-            resp = await setServerConfig({ config: JSON.stringify(config), servers: [sid] })
+            resp = await setServerConfig({ config, servers: [sid] })
         } catch (e) {
             toast.error(`未能确认服务器 #${sid} 的配置下发结果`, {
                 description: configError(e, "请检查节点状态，当前修改已保留。"),
             })
-            return
+            return false
         }
         const confirmed = completeTaskResult(resp, [sid])
         if (!confirmed || !resp.success?.includes(sid)) {
@@ -246,11 +283,57 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                   ? "Agent 未连接，配置未下发。请等待连接恢复后再试。"
                   : "配置发送失败，请检查 Agent 连接后重试。"
             toast.error(`服务器 #${sid} 的修改已保留`, { description: reason })
-            return
+            return false
         }
-        toast.success(`配置已下发到服务器 #${sid}，请稍后核对是否生效。`)
-        setOpen(false)
-        form.reset()
+        return true
+    }
+
+    const onSubmit = async (values: AgentConfig) => {
+        if (submitting.current || blocked) return
+        submitting.current = true
+        try {
+            const { hard_drive_partition_allowlist_raw, ...config } = values
+            config.hard_drive_partition_allowlist = hard_drive_partition_allowlist_raw
+                ? JSON.parse(hard_drive_partition_allowlist_raw)
+                : undefined
+            const payload = JSON.stringify(config)
+            // A display-only edit must never reconfigure the Agent. If the second
+            // request failed, retry only that request unless the Agent draft changed.
+            const send =
+                dispatched.current !== undefined
+                    ? dispatched.current !== payload
+                    : !home.changed || Object.keys(dirtyFields).length > 0
+            if (send) {
+                if (!(await sendAgent(payload))) return
+                dispatched.current = payload
+            }
+            if (home.changed) {
+                try {
+                    await home.save()
+                } catch {
+                    toast.error(
+                        dispatched.current
+                            ? "监控配置已下发，首页网卡保存未确认"
+                            : "首页网卡保存未确认",
+                        {
+                            description: "已保留选择，请再次提交。",
+                        },
+                    )
+                    return
+                }
+            }
+            toast.success(
+                dispatched.current
+                    ? home.changed
+                        ? "监控配置已下发，首页网卡已保存。"
+                        : `配置已下发到服务器 #${sid}，请稍后核对是否生效。`
+                    : "首页网卡设置已保存",
+            )
+            setOpen(false)
+            form.reset()
+        } finally {
+            submitting.current = false
+        }
     }
 
     return (
@@ -304,149 +387,169 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                                 <DialogDescription />
                             </DialogHeader>
                             <Form {...form}>
-                                <form
-                                    onSubmit={form.handleSubmit(onSubmit)}
-                                    className="space-y-2 my-2"
-                                >
-                                    <FormField
-                                        control={form.control}
-                                        name="ip_report_period"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel title="ip_report_period">
-                                                    {singleAgentConfigLabels.ip_report_period}
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <Input
-                                                        type="number"
-                                                        placeholder="0"
-                                                        {...field}
-                                                        value={field.value ?? ""}
-                                                    />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={form.control}
-                                        name="report_delay"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel title="report_delay">
-                                                    {singleAgentConfigLabels.report_delay}
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <Input
-                                                        type="number"
-                                                        placeholder="0"
-                                                        {...field}
-                                                        value={field.value ?? ""}
-                                                    />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={form.control}
-                                        name="hard_drive_partition_allowlist_raw"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel title="hard_drive_partition_allowlist">
-                                                    {
-                                                        singleAgentConfigLabels.hard_drive_partition_allowlist
-                                                    }
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <Textarea
-                                                        className="resize-y"
-                                                        {...field}
-                                                        value={field.value ?? ""}
-                                                    />
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormField
-                                        control={form.control}
-                                        name="nic_allowlist"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormLabel title="nic_allowlist">
-                                                    {singleAgentConfigLabels.nic_allowlist}
-                                                </FormLabel>
-                                                <FormControl>
-                                                    <div role="group" aria-label="监控网卡">
-                                                        <NetworkInterfacePicker
-                                                            inventory={parseNetworkInventory(
-                                                                inventory,
-                                                            )}
-                                                            value={field.value}
-                                                            onChange={field.onChange}
+                                <form onSubmit={form.handleSubmit(onSubmit)} className="my-2">
+                                    <fieldset disabled={isSubmitting} className="min-w-0 space-y-2">
+                                        <FormField
+                                            control={form.control}
+                                            name="ip_report_period"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel title="ip_report_period">
+                                                        {singleAgentConfigLabels.ip_report_period}
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="number"
+                                                            placeholder="0"
+                                                            {...field}
+                                                            value={field.value ?? ""}
                                                         />
-                                                    </div>
-                                                </FormControl>
-                                                <FormMessage />
-                                            </FormItem>
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="report_delay"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel title="report_delay">
+                                                        {singleAgentConfigLabels.report_delay}
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="number"
+                                                            placeholder="0"
+                                                            {...field}
+                                                            value={field.value ?? ""}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="hard_drive_partition_allowlist_raw"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel title="hard_drive_partition_allowlist">
+                                                        {
+                                                            singleAgentConfigLabels.hard_drive_partition_allowlist
+                                                        }
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <Textarea
+                                                            className="resize-y"
+                                                            {...field}
+                                                            value={field.value ?? ""}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="nic_allowlist"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel title="nic_allowlist">
+                                                        {singleAgentConfigLabels.nic_allowlist}
+                                                    </FormLabel>
+                                                    <FormControl>
+                                                        <div role="group" aria-label="监控网卡">
+                                                            <NetworkInterfacePicker
+                                                                inventory={devices}
+                                                                value={field.value}
+                                                                onChange={(next) => {
+                                                                    home.link(next)
+                                                                    field.onChange(next)
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                        {openedNotice && (
+                                            <NICChangeReminder sid={sid} eventID={openedNotice} />
                                         )}
-                                    />
-                                    <HomeNetworkPicker sid={sid} inventory={parseNetworkInventory(inventory)} />
-                                    <ServerServicePicker key={sid} sid={sid} />
-                                    {openedNotice && (
-                                        <NICChangeReminder sid={sid} eventID={openedNotice} />
-                                    )}
-                                    {groupedBoolFields.map((group, idx) => (
-                                        <div
-                                            className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2"
-                                            key={idx}
-                                        >
-                                            {group.map((field) => (
-                                                <FormField
-                                                    key={field}
-                                                    control={form.control}
-                                                    name={field}
-                                                    render={({ field: controllerField }) => (
-                                                        <FormItem className="flex min-w-0 items-start gap-2 space-y-0">
-                                                            <FormControl>
-                                                                <Checkbox
-                                                                    className="mt-0.5 shrink-0"
-                                                                    checked={
-                                                                        !!controllerField.value
-                                                                    }
-                                                                    onCheckedChange={
-                                                                        controllerField.onChange
-                                                                    }
-                                                                />
-                                                            </FormControl>
-                                                            <FormLabel
-                                                                title={field}
-                                                                className="min-w-0 cursor-pointer text-sm leading-5"
-                                                            >
-                                                                {singleAgentConfigLabels[field]}
-                                                            </FormLabel>
-                                                            <FormMessage />
-                                                        </FormItem>
-                                                    )}
-                                                />
-                                            ))}
-                                        </div>
-                                    ))}
-                                    <DialogFooter className="justify-end">
-                                        <DialogClose asChild>
-                                            <Button
-                                                type="button"
-                                                className="my-2"
-                                                variant="secondary"
+                                        <HomeNetworkPicker draft={home} />
+                                        {editingMonitoring && home.error && (
+                                            <p
+                                                role="status"
+                                                className="text-xs leading-5 text-amber-800 dark:text-amber-300"
                                             >
-                                                {t("Close")}
+                                                首页设置读取失败。提交将保留原首页范围，可展开「首页显示网卡」重试。
+                                            </p>
+                                        )}
+                                        {home.needsChoice && (
+                                            <p
+                                                role="alert"
+                                                className="text-xs leading-5 text-amber-800 dark:text-amber-300"
+                                            >
+                                                首页指定的网卡已取消监控。请在「首页显示网卡」中改选网卡或选择「全部」。
+                                            </p>
+                                        )}
+                                        <ServerServicePicker key={sid} sid={sid} />
+                                        {groupedBoolFields.map((group, idx) => (
+                                            <div
+                                                className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2"
+                                                key={idx}
+                                            >
+                                                {group.map((field) => (
+                                                    <FormField
+                                                        key={field}
+                                                        control={form.control}
+                                                        name={field}
+                                                        render={({ field: controllerField }) => (
+                                                            <FormItem className="flex min-w-0 items-start gap-2 space-y-0">
+                                                                <FormControl>
+                                                                    <Checkbox
+                                                                        className="mt-0.5 shrink-0"
+                                                                        checked={
+                                                                            !!controllerField.value
+                                                                        }
+                                                                        onCheckedChange={
+                                                                            controllerField.onChange
+                                                                        }
+                                                                    />
+                                                                </FormControl>
+                                                                <FormLabel
+                                                                    title={field}
+                                                                    className="min-w-0 cursor-pointer text-sm leading-5"
+                                                                >
+                                                                    {singleAgentConfigLabels[field]}
+                                                                </FormLabel>
+                                                                <FormMessage />
+                                                            </FormItem>
+                                                        )}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ))}
+                                        <DialogFooter className="justify-end">
+                                            <DialogClose asChild>
+                                                <Button
+                                                    type="button"
+                                                    className="my-2"
+                                                    variant="secondary"
+                                                >
+                                                    {t("Close")}
+                                                </Button>
+                                            </DialogClose>
+                                            <Button
+                                                type="submit"
+                                                disabled={isSubmitting || blocked}
+                                                className="my-2"
+                                            >
+                                                {isSubmitting ? "提交中…" : t("Submit")}
                                             </Button>
-                                        </DialogClose>
-                                        <Button type="submit" disabled={form.formState.isSubmitting} className="my-2">
-                                            {t("Submit")}
-                                        </Button>
-                                    </DialogFooter>
+                                        </DialogFooter>
+                                    </fieldset>
                                 </form>
                             </Form>
                         </div>
