@@ -28,6 +28,20 @@ func TestUnknownAgentReportsOnlyUpdateBlockedUUIDs(t *testing.T) {
 	require.EqualValues(t, 1, count)
 	require.NoError(t, initDeletedServerUUIDs())
 	require.True(t, IsDeletedServerUUID(uuid), "blacklist survives reload")
+	require.NoError(t, DeleteDeletedServerRecord(uuid, latest.BlockVersion, latest.CleanupRevision, model.ServerOperationActor{ID: 1}))
+	require.True(t, IsDeletedServerUUID(uuid))
+	RecordDeletedAgentReport(uuid, "192.0.2.55")
+	var fresh model.ServerDeletionTombstone
+	require.NoError(t, DB.First(&fresh, "uuid = ?", uuid).Error)
+	require.Positive(t, fresh.RecordDeletedAt)
+	require.EqualValues(t, 1, fresh.ReportCount)
+	require.Equal(t, "192.0.2.55", fresh.LastIP)
+	require.False(t, fresh.CleanupEnabled)
+	_, err := ReleaseDeletedServerUUID(uuid, fresh.BlockVersion, model.ServerOperationActor{ID: 1})
+	require.NoError(t, err)
+	RecordDeletedAgentReport(uuid, "192.0.2.56")
+	require.NoError(t, DB.First(&fresh, "uuid = ?", uuid).Error)
+	require.EqualValues(t, 1, fresh.ReportCount)
 }
 
 func TestPermanentDeletionRejectsReusedIdentityOrChangedOwner(t *testing.T) {

@@ -1,6 +1,14 @@
 import { swrFetcher } from "@/api/api"
 import { AgentCredentialRejections } from "@/components/agent-credential-rejections"
-import { Button } from "@/components/ui/button"
+import {
+    ActivityBadge,
+    ReportFilter,
+    ReportHeader,
+    ReportPager,
+    ReportToolbar,
+    reportFilters,
+    useReportPage,
+} from "@/components/agent-report-filters"
 import {
     Table,
     TableBody,
@@ -9,8 +17,8 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table"
-import { UUIDReleaseButton } from "@/components/uuid-release"
-import { RefreshCw, ShieldBan } from "lucide-react"
+import { useUUIDRelease } from "@/components/uuid-release"
+import { ShieldBan } from "lucide-react"
 import { useState } from "react"
 import useSWR from "swr"
 
@@ -34,7 +42,11 @@ interface UnknownReportPage {
     pagination: { total: number; offset: number; limit: number }
 }
 const date = (value: number | string) =>
-    value ? new Date(typeof value === "number" ? value * 1000 : value).toLocaleString() : "—"
+    value
+        ? new Date(typeof value === "number" ? value * 1000 : value).toLocaleString("zh-CN", {
+              hour12: false,
+          })
+        : "—"
 
 const labels = {
     deleted: "已删除节点重连",
@@ -85,44 +97,75 @@ function ReportSource({ row }: { row: UnknownReport }) {
     )
 }
 
-export function UnknownAgentReports() {
-    const [page, setPage] = useState(0)
+export function UnknownAgentReports({ initial = "" }: { initial?: string }) {
+    const [q, setQ] = useState(initial)
+    const [activity, setActivity] = useState("")
+    const filters = reportFilters({ q, activity })
+    return (
+        <section className="min-w-0 space-y-3">
+            <ReportToolbar
+                initial={initial}
+                placeholder="名称、UUID、IP 或密钥指纹"
+                onSearch={setQ}
+                filtered={!!filters}
+                reset={() => setActivity("")}
+            >
+                <ReportFilter
+                    label="最近活动"
+                    value={activity}
+                    onChange={setActivity}
+                    options={{
+                        "": "全部时间",
+                        active: "近 2 分钟",
+                        recent: "2 分钟至 24 小时",
+                        history: "24 小时以前",
+                    }}
+                />
+            </ReportToolbar>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+                同一次连接可能出现在两组记录中，次数不叠加。来源信息未经验证，疑似冲突仅供核查。
+            </p>
+            <AgentCredentialRejections filters={filters} />
+            <ConnectionReports filters={filters} />
+        </section>
+    )
+}
+
+function ConnectionReports({ filters }: { filters: string }) {
+    const [page, setPage] = useReportPage(filters)
+    const { releaseButton, releaseDialog } = useUUIDRelease()
     const size = 20
     const { data, error, isLoading, isValidating, mutate } = useSWR<UnknownReportPage>(
-        `/api/v1/waf/unknown-reports?offset=${page * size}&limit=${size}`,
+        `/api/v1/waf/unknown-reports?offset=${page * size}&limit=${size}${filters}`,
         swrFetcher,
         { refreshInterval: 15000 },
     )
     const rows = data?.value ?? []
     const total = data?.pagination.total ?? 0
     return (
-        <section className="min-w-0 space-y-3">
-            <AgentCredentialRejections />
-            <h3 className="border-t pt-4 text-sm font-semibold">连接异常记录</h3>
-            <div className="flex justify-end">
-                <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => void mutate()}
-                    disabled={isValidating}
-                >
-                    <RefreshCw className={`mr-1 size-4 ${isValidating ? "animate-spin" : ""}`} />
-                    刷新
-                </Button>
-            </div>
+        <section className="min-w-0 space-y-3 border-t pt-4">
+            <ReportHeader
+                title="连接异常记录"
+                total={data ? total : undefined}
+                refresh={() => void mutate()}
+                loading={isValidating}
+            />
             {error && (
                 <p role="alert" className="text-sm text-destructive">
-                    加载认证记录失败，请重试。
+                    {data ? "刷新失败，显示上次加载的记录。" : "加载认证记录失败，请重试。"}
                 </p>
             )}
-            {isLoading ? (
+            {error && !rows.length ? null : isLoading ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">加载中…</p>
             ) : rows.length === 0 ? (
                 <div className="rounded-md border py-10 text-center text-sm text-muted-foreground">
                     <ShieldBan className="mx-auto mb-2 size-6" />
-                    暂无认证异常记录
-                    <p className="mt-1 text-xs">已删除但尚未重连的节点，请查看“已删除服务器”。</p>
+                    {filters ? "没有匹配的连接异常记录" : "暂无认证异常记录"}
+                    {!filters && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            已删除但尚未重连的节点，请查看“已删除服务器”。
+                        </p>
+                    )}
                 </div>
             ) : (
                 <>
@@ -133,13 +176,15 @@ export function UnknownAgentReports() {
                                     {[
                                         "节点 / UUID",
                                         "类型",
-                                        "来源 IP",
-                                        "上报次数",
-                                        "首次上报",
-                                        "最近上报",
+                                        "最近来源 IP",
+                                        "累计次数",
+                                        "首次记录",
+                                        "最近记录",
                                         "处理",
                                     ].map((label) => (
-                                        <TableHead key={label}>{label}</TableHead>
+                                        <TableHead key={label} className="whitespace-nowrap">
+                                            {label}
+                                        </TableHead>
                                     ))}
                                 </TableRow>
                             </TableHeader>
@@ -169,20 +214,16 @@ export function UnknownAgentReports() {
                                         </TableCell>
                                         <TableCell className="text-xs">
                                             {date(row.last_report_at)}
+                                            <div className="mt-1">
+                                                <ActivityBadge at={row.last_report_at} />
+                                            </div>
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="whitespace-nowrap rounded border px-2 py-1 text-xs">
                                                     {reportStatus(row)}
                                                 </span>
-                                                {row.kind === "deleted" && (
-                                                    <UUIDReleaseButton
-                                                        uuid={row.uuid}
-                                                        name={row.name}
-                                                        blockVersion={row.block_version}
-                                                        releasedAt={row.released_at}
-                                                    />
-                                                )}
+                                                {row.kind === "deleted" && releaseButton(row)}
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -212,58 +253,32 @@ export function UnknownAgentReports() {
                                 </p>
                                 <dl className="space-y-1 text-xs">
                                     <div className="flex justify-between gap-3">
-                                        <dt className="shrink-0">来源 IP</dt>
+                                        <dt className="shrink-0">最近来源 IP</dt>
                                         <dd className="min-w-0">
                                             <ReportSource row={row} />
                                         </dd>
                                     </div>
                                     <div className="flex justify-between gap-3">
-                                        <dt className="shrink-0">首次上报</dt>
+                                        <dt className="shrink-0">首次记录</dt>
                                         <dd>{date(row.first_report_at)}</dd>
                                     </div>
                                     <div className="flex justify-between gap-3">
-                                        <dt className="shrink-0">最近上报</dt>
+                                        <dt className="shrink-0">最近记录</dt>
                                         <dd>{date(row.last_report_at)}</dd>
                                     </div>
                                 </dl>
                                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                                     <span>{reportStatus(row)}</span>
-                                    {row.kind === "deleted" && (
-                                        <UUIDReleaseButton
-                                            uuid={row.uuid}
-                                            name={row.name}
-                                            blockVersion={row.block_version}
-                                            releasedAt={row.released_at}
-                                        />
-                                    )}
+                                    <ActivityBadge at={row.last_report_at} />
+                                    {row.kind === "deleted" && releaseButton(row)}
                                 </div>
                             </article>
                         ))}
                     </div>
                 </>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>共 {total} 条分类记录 · 认证失败不代表该节点身份已验证</span>
-                <div className="flex items-center gap-2">
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={page === 0}
-                        onClick={() => setPage((p) => p - 1)}
-                    >
-                        上一页
-                    </Button>
-                    <span>{page + 1}</span>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={(page + 1) * size >= total}
-                        onClick={() => setPage((p) => p + 1)}
-                    >
-                        下一页
-                    </Button>
-                </div>
-            </div>
+            <ReportPager page={page} setPage={setPage} total={data ? total : undefined} />
+            {releaseDialog}
         </section>
     )
 }

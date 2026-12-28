@@ -36,7 +36,7 @@ import {
 import { ColumnDef, flexRender, useTable } from "@tanstack/react-table"
 import { useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { useSearchParams } from "react-router-dom"
+import { useLocation, useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import useSWR from "swr"
 
@@ -44,6 +44,9 @@ export default function WAFPage() {
     const [params, setParams] = useSearchParams()
     const selected = params.get("tab")
     const tab = selected === "unknown" || selected === "deleted" ? selected : "web"
+    const location = useLocation()
+    const review = (uuid: string) => setParams({ tab: "unknown" }, { state: { reviewUUID: uuid } })
+    const uuid = typeof location.state?.reviewUUID === "string" ? location.state.reviewUUID : ""
     return (
         <div className="min-w-0">
             <Tabs
@@ -52,9 +55,9 @@ export default function WAFPage() {
                 className="min-w-0"
             >
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-none">
+                    <div className="flex w-full min-w-0 items-center gap-1 sm:w-auto">
                         <TabsList
-                            className="grid h-auto min-w-0 flex-1 grid-cols-3 sm:inline-flex sm:flex-none [&>[role=tab]]:min-h-11 [&>[role=tab]]:whitespace-normal [&>[role=tab]]:px-1 sm:[&>[role=tab]]:px-3"
+                            className="grid h-auto min-w-0 flex-1 grid-cols-3 sm:inline-flex sm:flex-none [&>[role=tab]]:min-h-11 [&>[role=tab]]:whitespace-normal [&>[role=tab]]:px-0 [&>[role=tab]]:text-xs sm:[&>[role=tab]]:px-3 sm:[&>[role=tab]]:text-sm"
                             aria-label="防火墙分类"
                         >
                             <TabsTrigger value="web">Web 防火墙</TabsTrigger>
@@ -64,17 +67,17 @@ export default function WAFPage() {
                         {tab !== "web" && <FirewallHelp key={tab} tab={tab} />}
                     </div>
                     <div className="ml-auto">
-                        <UUIDBlacklist onReview={() => setParams({ tab: "unknown" })} />
+                        <UUIDBlacklist onReview={review} />
                     </div>
                 </div>
                 <TabsContent value="web">
                     <WebFirewallTable />
                 </TabsContent>
                 <TabsContent value="unknown" className="mt-4">
-                    <UnknownAgentReports />
+                    <UnknownAgentReports key={location.key} initial={uuid} />
                 </TabsContent>
                 <TabsContent value="deleted" className="mt-4">
-                    <DeletedServers />
+                    <DeletedServers onReview={review} />
                 </TabsContent>
             </Tabs>
         </div>

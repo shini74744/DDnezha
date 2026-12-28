@@ -14,8 +14,36 @@ import (
 func enableCredentialAuthFixture(t *testing.T) {
 	t.Helper()
 	t.Cleanup(setupAuthHandshakeFixture(t))
-	require.NoError(t, singleton.DB.AutoMigrate(&model.AgentCredential{}, &model.AgentCredentialRejection{}, &model.ServerDeletionTombstone{}))
+	require.NoError(t, singleton.DB.AutoMigrate(&model.AgentCredential{}, &model.AgentCredentialRejection{}, &model.AgentRejectionMinute{}, &model.ServerDeletionTombstone{}))
 	require.NoError(t, singleton.InitAgentCredentials(filepath.Join(t.TempDir(), "agent-credentials.key")))
+}
+
+func TestCredentialRejectedAfterDeletedCardCleared(t *testing.T) {
+	enableCredentialAuthFixture(t)
+	require.NoError(t, singleton.DB.AutoMigrate(&model.ServerGroupServer{}, &model.Transfer{}, &model.NAT{}, &model.MCPAuditLog{}, &model.Cron{}, &model.Service{}, &model.AlertRule{}, &model.APIToken{}, &model.ServerOperationLog{}))
+	const id = "fabbccdd-1234-1234-1234-123456789abc"
+	server := &model.Server{Common: model.Common{ID: 12, UserID: 100}, UUID: id, Name: "retired"}
+	require.NoError(t, singleton.DB.Create(server).Error)
+	model.InitServer(server)
+	singleton.ServerShared.Update(server, id)
+	require.NoError(t, singleton.PermanentlyDeleteServers([]uint64{12}))
+	var card model.ServerDeletionTombstone
+	require.NoError(t, singleton.DB.First(&card, "uuid = ?", id).Error)
+	actor := model.ServerOperationActor{ID: 1, Name: "admin"}
+	require.NoError(t, singleton.DeleteDeletedServerRecord(id, card.BlockVersion, card.CleanupRevision, actor))
+	for _, secret := range []string{"unknown-credential-123456", "alice-global"} {
+		serverID, err := authCheckFromIP(secret, id, "192.0.2.42")
+		require.Error(t, err)
+		require.Zero(t, serverID)
+	}
+	var after model.ServerDeletionTombstone
+	require.NoError(t, singleton.DB.First(&after, "uuid = ?", id).Error)
+	require.Positive(t, after.RecordDeletedAt)
+	require.True(t, singleton.IsDeletedServerUUID(id))
+	require.EqualValues(t, 2, after.ReportCount)
+	require.False(t, after.CleanupEnabled)
+	_, err := singleton.ReleaseDeletedServerUUID(id, after.BlockVersion, actor)
+	require.NoError(t, err)
 }
 func TestDedicatedCredentialAuthMigrationAndKeyFirst(t *testing.T) {
 	enableCredentialAuthFixture(t)

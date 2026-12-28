@@ -92,6 +92,9 @@ func initSystem(bus chan<- *model.Service) error {
 	if _, err := singleton.CronShared.AddFunc("@every 30s", singleton.SweepOnlineSessions); err != nil {
 		return err
 	}
+	if _, err := singleton.CronShared.AddFunc("@every 1m", singleton.PruneAgentRejectionMinutes); err != nil {
+		return err
+	}
 	if _, err := singleton.CronShared.AddFunc("0 30 4 * * *", singleton.PruneOnlineSessions); err != nil {
 		return err
 	}

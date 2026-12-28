@@ -3,6 +3,7 @@ package controller
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/nezhahq/nezha/model"
@@ -67,12 +68,36 @@ func listServerOperations(c *gin.Context) (*model.Value[[]model.ServerOperationL
 func listDeletedServers(c *gin.Context) (*model.Value[[]model.ServerDeletionTombstone], error) {
 	limit, offset := operationPage(c)
 	query := singleton.DB.Model(&model.ServerDeletionTombstone{}).Where("record_deleted_at = 0")
+	c.Header("Cache-Control", "no-store")
+	if q := agentReportSearch(c); q != "" {
+		query = query.Where("instr(lower(name),?) OR instr(lower(uuid),?) OR instr(lower(last_ip),?) OR CAST(original_id AS TEXT) = ?", q, q, q, strings.TrimPrefix(q, "#"))
+	}
+	switch c.Query("cleanup") {
+	case "offline", "unsupported", "failed", "started", "online_running":
+		query = query.Where("cleanup_state = ?", c.Query("cleanup"))
+	case "other":
+		query = query.Where("cleanup_state NOT IN ?", []string{"offline", "unsupported", "failed", "started", "online_running"})
+	}
+	switch c.Query("reconnect") {
+	case "recent":
+		query = query.Where("released_at = 0 AND last_report_at >= ?", time.Now().Unix()-120)
+	case "attempted":
+		query = query.Where("report_count > 0")
+	case "none":
+		query = query.Where("report_count = 0")
+	case "released":
+		query = query.Where("released_at > 0")
+	}
+	order := "created_at DESC, uuid ASC"
+	if c.Query("order") == "oldest" {
+		order = "created_at ASC, uuid ASC"
+	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return nil, err
 	}
 	rows := make([]model.ServerDeletionTombstone, 0)
-	if err := query.Order("created_at DESC, uuid ASC").Limit(limit).Offset(offset).Find(&rows).Error; err != nil {
+	if err := query.Order(order).Limit(limit).Offset(offset).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return &model.Value[[]model.ServerDeletionTombstone]{Value: rows, Pagination: model.Pagination{Total: total, Offset: offset, Limit: limit}}, nil

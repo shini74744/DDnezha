@@ -31,6 +31,12 @@ func resetReplacementNode(tx *gorm.DB, server *model.Server, issuedAt time.Time)
 			}
 		}
 	}
+	if tx.Migrator().HasTable(&model.AgentRejectionMinute{}) {
+		reports := tx.Model(&model.AgentCredentialRejection{}).Select("id").Where("uuid = ?", uuid)
+		if err := tx.Where("report_id IN (?)", reports).Delete(&model.AgentRejectionMinute{}).Error; err != nil {
+			return nil, err
+		}
+	}
 	for _, target := range []any{&model.ServerExpiryDelivery{}, &model.UnknownAgentReport{}, &model.AgentCredentialRejection{}} {
 		if tx.Migrator().HasTable(target) {
 			if err := tx.Unscoped().Where("uuid = ?", uuid).Delete(target).Error; err != nil {

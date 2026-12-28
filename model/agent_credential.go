@@ -28,3 +28,13 @@ type AgentCredentialRejection struct {
 	ReportCount   uint64 `json:"report_count"`
 	AcceptedAt    int64  `gorm:"not null;default:0" json:"accepted_at"`
 }
+
+// Per-minute counters contain no key material. The persistent rejection keeps
+// the lifetime total even after short-lived source details expire.
+type AgentRejectionMinute struct {
+	ReportID string `gorm:"primaryKey;size:64"`
+	Minute   int64  `gorm:"primaryKey;autoIncrement:false;index"`
+	IP       string `gorm:"primaryKey;size:64"`
+	LastAt   int64
+	Hits     int64
+}

@@ -4,6 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/nezhahq/nezha/model"
 	"github.com/nezhahq/nezha/service/singleton"
+	"time"
 )
 
 // Deletion history, credential failures and concurrent-stream warnings remain
@@ -12,7 +13,7 @@ func listUnknownAgentReports(c *gin.Context) (*model.Value[[]model.UnknownAgentR
 	limit, offset := operationPage(c)
 	union := `SELECT uuid, name, 'deleted' AS kind, last_ip, '' AS previous_ip,
         '' AS previous_peer, '' AS last_peer, first_report_at, last_report_at, report_count, released_at, block_version
-        FROM server_deletion_tombstones WHERE report_count > 0 AND record_deleted_at = 0
+        FROM server_deletion_tombstones WHERE report_count > 0
         UNION ALL
         SELECT u.uuid, COALESCE(s.name, '') AS name,
         CASE WHEN s.id IS NULL THEN 'unregistered' ELSE 'registered' END AS kind,
@@ -29,6 +30,11 @@ func listUnknownAgentReports(c *gin.Context) (*model.Value[[]model.UnknownAgentR
         r.first_report_at, r.last_report_at, r.report_count, 0, 0
         FROM agent_identity_rejections AS r`
 	query := singleton.DB.Table("(" + union + ") AS reports")
+	if q := agentReportSearch(c); q != "" {
+		query = query.Where("instr(lower(uuid),?) OR instr(lower(name),?) OR instr(lower(last_ip),?) OR instr(lower(previous_ip),?)", q, q, q, q)
+	}
+	query = filterAgentActivity(c, query, "last_report_at", time.Now().Unix())
+	c.Header("Cache-Control", "no-store")
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
 		return nil, err

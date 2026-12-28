@@ -9,7 +9,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { UUIDReleaseButton } from "@/components/uuid-release"
+import { useUUIDRelease } from "@/components/uuid-release"
 import { RefreshCw, ShieldBan } from "lucide-react"
 import { useState } from "react"
 import useSWR from "swr"
@@ -24,7 +24,8 @@ interface UUIDRow {
     released_by_name: string
     kind?: "deleted" | "rejected"
 }
-export function UUIDBlacklist({ onReview }: { onReview: () => void }) {
+export function UUIDBlacklist({ onReview }: { onReview: (uuid: string) => void }) {
+    const { releaseButton, releaseDialog } = useUUIDRelease()
     const [open, setOpen] = useState(false),
         [page, setPage] = useState(0),
         [search, setSearch] = useState(""),
@@ -53,8 +54,7 @@ export function UUIDBlacklist({ onReview }: { onReview: () => void }) {
                 <DialogHeader className="pr-6">
                     <DialogTitle>UUID 黑名单</DialogTitle>
                     <DialogDescription>
-                        记录已删除节点和被拦截的认证信息。清理删除记录不会解除封禁，UUID
-                        与密钥只能整组放行。
+                        清理删除记录不会解除封禁。解除 UUID 封禁后仍需有效密钥，变更密钥请前往认证防火墙。
                     </DialogDescription>
                 </DialogHeader>
                 <form
@@ -145,18 +145,13 @@ export function UUIDBlacklist({ onReview }: { onReview: () => void }) {
                                             size="sm"
                                             onClick={() => {
                                                 setOpen(false)
-                                                onReview()
+                                                onReview(row.uuid)
                                             }}
                                         >
                                             查看认证记录
                                         </Button>
                                     ) : (
-                                        <UUIDReleaseButton
-                                            uuid={row.uuid}
-                                            name={row.name}
-                                            blockVersion={row.block_version}
-                                            releasedAt={row.released_at}
-                                        />
+                                        releaseButton(row)
                                     )}
                                 </div>
                                 {row.kind === "rejected" && (
@@ -199,6 +194,7 @@ export function UUIDBlacklist({ onReview }: { onReview: () => void }) {
                         </Button>
                     </div>
                 </div>
+                {releaseDialog}
             </DialogContent>
         </Dialog>
     )

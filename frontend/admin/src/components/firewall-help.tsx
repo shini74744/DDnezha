@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 export const firewallHelp = {
     unknown: {
         title: "认证防火墙说明",
-        text: "记录已有/未登记 UUID 认证失败、UUID 缺失或格式不合法、已删除节点重连和疑似 UUID 冲突。新 UUID 携带有效密钥正常注册，不计入异常。冲突表示同一 UUID 的不同连接重叠上报，可能来自重复安装或短时重连，请核查；不会自动封禁正常节点。",
+        text: "认证拦截按 UUID 和密钥配对统计，连接异常按原因汇总，同一次尝试可能出现在两处。近 1 小时和 24 小时按分钟汇总更新后的记录，历史累计保留。来源 IP 不能证明节点身份。疑似 UUID 冲突表示不同连接重叠上报，可能来自重复安装或短时重连，不会自动封禁正常节点。新 UUID 携带有效密钥正常注册，不计入异常。",
     },
     deleted: {
         title: "已删除服务器说明",

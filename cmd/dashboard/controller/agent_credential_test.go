@@ -15,7 +15,7 @@ import (
 func credentialControllerFixture(t *testing.T) {
 	_, reset := setupServerOwnershipFixture(t)
 	t.Cleanup(reset)
-	require.NoError(t, singleton.DB.AutoMigrate(&model.AgentCredential{}, &model.AgentCredentialRejection{}, &model.ServerDeletionTombstone{}))
+	require.NoError(t, singleton.DB.AutoMigrate(&model.AgentCredential{}, &model.AgentCredentialRejection{}, &model.AgentRejectionMinute{}, &model.ServerDeletionTombstone{}))
 	require.NoError(t, singleton.InitAgentCredentials(filepath.Join(t.TempDir(), "agent-credentials.key")))
 }
 func credentialContext(method, body string, user uint64) *gin.Context {

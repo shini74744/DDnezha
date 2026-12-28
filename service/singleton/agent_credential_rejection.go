@@ -8,8 +8,42 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"net"
+	"sync/atomic"
 	"time"
 )
+
+var rejectionWrites atomic.Uint64
+
+// Keep minute detail only for retained pairs. A failure here never changes
+// the authentication decision or the lifetime count.
+func countRejectionMinute(db *gorm.DB, id, ip string, now int64) {
+	minute := now / 60
+	db.Exec(`INSERT INTO agent_rejection_minutes (report_id, minute, ip, last_at, hits)
+ SELECT ?,?,?,?,1 WHERE EXISTS (SELECT 1 FROM agent_credential_rejections WHERE id=?)
+ ON CONFLICT(report_id,minute,ip) DO UPDATE SET hits=hits+1,last_at=MAX(last_at,excluded.last_at)`,
+		id, minute, ip, now, id)
+	// Limit disk growth even if sources change continuously.
+	if rejectionWrites.Add(1)%512 == 1 {
+		db.Exec(`DELETE FROM agent_rejection_minutes WHERE rowid <=
+ (SELECT MAX(rowid)-200000 FROM agent_rejection_minutes)`)
+	}
+}
+
+// Expire IP detail even when no further attempts arrive. Use short write
+// batches and never remove the credential record, block or lifetime counter.
+func PruneAgentRejectionMinutes() {
+	if DB == nil {
+		return
+	}
+	cutoff := time.Now().Unix()/60 - 1440
+	for range 4 {
+		result := DB.Exec(`DELETE FROM agent_rejection_minutes WHERE rowid IN
+ (SELECT rowid FROM agent_rejection_minutes WHERE minute <= ? LIMIT 1024)`, cutoff)
+		if result.Error != nil || result.RowsAffected < 1024 {
+			return
+		}
+	}
+}
 
 func RecordRejectedAgentCredential(value, secret, ip string) {
 	if !AgentCredentialsReady() || DB == nil || len(value) > 128 || len(secret) > 4096 {
@@ -36,15 +70,22 @@ func RecordRejectedAgentCredential(value, secret, ip string) {
 	db := credentialDB().WithContext(ctx)
 	result := db.Model(&model.AgentCredentialRejection{}).Where("id = ?", id).
 		Updates(map[string]any{"last_ip": address, "last_report_at": now, "report_count": gorm.Expr("report_count + 1"), "accepted_at": 0})
-	if result.Error != nil || result.RowsAffected > 0 {
+	if result.Error != nil {
+		return
+	}
+	if result.RowsAffected > 0 {
+		countRejectionMinute(db, id, address, now)
 		return
 	}
 	// Peer-controlled cardinality is bounded. Never retain plaintext secrets.
-	db.Exec(`INSERT INTO agent_credential_rejections
+	result = db.Exec(`INSERT INTO agent_credential_rejections
  (id,uuid,secret_hash,secret_sealed,fingerprint,last_ip,first_report_at,last_report_at,report_count,accepted_at)
  SELECT ?,?,?,?,?,?,?,?,1,0 WHERE (SELECT COUNT(*) FROM agent_credential_rejections) < 10000
  ON CONFLICT(id) DO UPDATE SET last_ip=excluded.last_ip,last_report_at=excluded.last_report_at,report_count=report_count+1,accepted_at=0`,
 		id, value, hash, sealed, hash[:12], address, now, now)
+	if result.Error == nil && result.RowsAffected > 0 {
+		countRejectionMinute(db, id, address, now)
+	}
 }
 
 type AgentCredentialAdmission struct {

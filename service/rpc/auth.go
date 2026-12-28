@@ -51,6 +51,11 @@ func (a *authHandler) check(ctx context.Context) (clientResult uint64, authErr e
 			}
 		}()
 		if !registeredAgentSecret(clientSecret) {
+			// Key-first rejection precedes the normal deleted-UUID branch.
+			// Attribute only the attempt, never an authenticated identity.
+			if len(rawUUID) == 36 && singleton.IsDeletedServerUUID(rawUUID) {
+				singleton.RecordDeletedAgentReport(rawUUID, sourceIP)
+			}
 			return 0, status.Error(codes.Unauthenticated, "客户端认证失败")
 		}
 	}

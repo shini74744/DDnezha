@@ -15,7 +15,7 @@ import (
 func setupCredentialTest(t *testing.T) string {
 	t.Helper()
 	setupPermanentDeleteTest(t)
-	require.NoError(t, DB.AutoMigrate(&model.AgentCredential{}, &model.AgentCredentialRejection{}, &model.ServerReplacement{}, &model.ServerInventoryBaseline{}))
+	require.NoError(t, DB.AutoMigrate(&model.AgentCredential{}, &model.AgentCredentialRejection{}, &model.AgentRejectionMinute{}, &model.ServerReplacement{}, &model.ServerInventoryBaseline{}))
 	sqlDB, err := DB.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
