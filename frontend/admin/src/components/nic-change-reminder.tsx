@@ -1,4 +1,5 @@
 import { acknowledgeNICChange, getNICChangeReminders } from "@/api/server"
+import type { ConfigReminders } from "@/api/server"
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from "react"
 import type { ReactNode } from "react"
 import useSWR from "swr"
@@ -6,32 +7,45 @@ import useSWR from "swr"
 type Notices = Record<string, string>
 const NoticeContext = createContext<{
     notices: Notices
+    issues: ConfigReminders["issues"]
     markRead: (sid: number, eventID: string) => Promise<void>
-}>({ notices: {}, markRead: async () => {} })
+}>({ notices: {}, issues: {}, markRead: async () => {} })
 
 export const useNICChangeReminder = () => useContext(NoticeContext)
 
 // Keep polling outside the table so refreshes do not remount open dialogs.
 export function NICReminderProvider({ children }: { children: ReactNode }) {
-    const { data, mutate } = useSWR("/api/v1/server/nic-change-reminders", getNICChangeReminders, {
-        refreshInterval: 10000,
-    })
+    const { data, mutate } = useSWR<ConfigReminders>(
+        "/api/v1/server/nic-change-reminders?include_issues=1",
+        async () => {
+            const result = await getNICChangeReminders()
+            // A previous panel returns only the ID -> event map.
+            if (result && typeof result.notices === "object") return result as ConfigReminders
+            return { notices: (result ?? {}) as Notices, issues: {} }
+        },
+        {
+            refreshInterval: 10000,
+        },
+    )
     const markRead = useCallback(
         async (sid: number, eventID: string) => {
             await acknowledgeNICChange(sid, eventID)
             await mutate(
                 (current) => {
-                    if (current?.[sid] !== eventID) return current
-                    const next = { ...current }
+                    if (current?.notices[sid] !== eventID) return current
+                    const next = { ...current.notices }
                     delete next[sid]
-                    return next
+                    return { ...current, notices: next }
                 },
                 { revalidate: true },
             )
         },
         [mutate],
     )
-    const value = useMemo(() => ({ notices: data ?? {}, markRead }), [data, markRead])
+    const value = useMemo(
+        () => ({ notices: data?.notices ?? {}, issues: data?.issues ?? {}, markRead }),
+        [data, markRead],
+    )
     return <NoticeContext.Provider value={value}>{children}</NoticeContext.Provider>
 }
 

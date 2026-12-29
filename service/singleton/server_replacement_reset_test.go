@@ -18,7 +18,8 @@ func TestReplacementFullResetOnlyTargetAndDefaults(t *testing.T) {
 		"name": "old-machine", "note": "private", "public_note": "{\"billing\":\"old dates and package\"}",
 		"hide_for_guest": true, "hide_for_display": true, "network_default_view": "latency",
 		"network_display_mode": "latency", "connectivity_disabled": true, "connectivity_local_only": true,
-		"bgp_disabled": true, "return_route_disabled": true, "streaming_disabled": true,
+		"home_network_interfaces_raw": `["old0"]`,
+		"bgp_disabled":                true, "return_route_disabled": true, "streaming_disabled": true,
 		"EnableDDNS": true, "ddns_profiles_raw": "[9]", "override_ddns_domains_raw": "{\"9\":[\"old.example\"]}",
 	}).Error)
 	require.NoError(t, DB.Create(&model.ServerGroup{Common: model.Common{ID: 3, UserID: 1}, Name: "shared"}).Error)
@@ -67,6 +68,10 @@ func TestReplacementFullResetOnlyTargetAndDefaults(t *testing.T) {
 	require.Empty(t, fresh.PublicNote)
 	require.Equal(t, "connectivity", fresh.NetworkDefaultView)
 	require.Empty(t, fresh.NetworkDisplayMode)
+	require.Equal(t, "[]", fresh.HomeNetworkInterfacesRaw)
+	var persisted model.Server
+	require.NoError(t, DB.First(&persisted, fresh.ID).Error)
+	require.Equal(t, "[]", persisted.HomeNetworkInterfacesRaw)
 	for _, value := range []bool{fresh.HideForGuest, fresh.HideForDisplay, fresh.ConnectivityDisabled, fresh.ConnectivityLocalOnly, fresh.BGPDisabled, fresh.ReturnRouteDisabled, fresh.StreamingDisabled, fresh.EnableDDNS} {
 		require.False(t, value)
 	}

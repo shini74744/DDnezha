@@ -64,6 +64,16 @@ func (c AgentConfig) Clone() AgentConfig {
 
 // Read 从给定的文件目录加载配置文件
 func (c *AgentConfig) Read(path string) error {
+	return c.read(path, false)
+}
+
+// ReadForInstall only resets the old machine's NIC choices when the installer
+// provisions a new identity. A replacement can keep the UUID and rotate the key.
+func (c *AgentConfig) ReadForInstall(path string) error {
+	return c.read(path, true)
+}
+
+func (c *AgentConfig) read(path string, installing bool) error {
 	c.k = koanf.New("")
 	c.filePath = path
 	saveOnce := sync.OnceValue(c.Save)
@@ -77,6 +87,7 @@ func (c *AgentConfig) Read(path string) error {
 		defer saveOnce()
 	}
 
+	oldUUID, oldSecret := c.k.String("uuid"), c.k.String("client_secret")
 	err := c.k.Load(env.Provider("DDNZ_", "", func(s string) string {
 		return strings.ToLower(strings.TrimPrefix(s, "DDNZ_"))
 	}), nil)
@@ -98,7 +109,14 @@ func (c *AgentConfig) Read(path string) error {
 		}
 	}
 
-	return ValidateConfig(c, false)
+	if err := ValidateConfig(c, false); err != nil {
+		return err
+	}
+	if installing && (oldUUID != c.UUID || oldSecret != c.ClientSecret) {
+		c.NICAllowlist = nil
+		c.NICSelectionResetID = ""
+	}
+	return nil
 }
 
 func (c *AgentConfig) Save() error {

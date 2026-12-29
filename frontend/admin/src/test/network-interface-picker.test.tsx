@@ -149,6 +149,25 @@ test("discovery shows existing default selection and opening never changes it", 
     expect(payload.network_interfaces).toBeUndefined()
     expect(payload.nic_allowlist_raw).toBeUndefined()
 })
+test("a refreshed public policy without a manual list removes the stale checks from a previous install", async () => {
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible")
+    const spy = vi.spyOn(window, "setInterval")
+    try {
+        await open({ ...baseline, nic_allowlist: { old0: true, enp2s0f0: false } })
+        expect(checkbox("enp2s0f0").getAttribute("aria-checked")).toBe("false")
+        const refresh = spy.mock.calls.filter(([, ms]) => ms === 10000).pop()?.[0]
+        expect(typeof refresh).toBe("function")
+        const fresh = { ...baseline, nic_allowlist: undefined, network_interfaces: { available: true, default_policy: "public_device", interfaces } }
+        mocks.get.mockResolvedValueOnce(JSON.stringify(fresh))
+        await act(async () => { await (refresh as () => Promise<void>)() })
+        expect(checkbox("enp2s0f0").getAttribute("aria-checked")).toBe("true")
+        expect(screen.queryByRole("checkbox", { name: "统计 old0" })).toBeNull()
+        expect(mocks.set).not.toHaveBeenCalled()
+    } finally {
+        spy.mockRestore()
+        visible.mockRestore()
+    }
+})
 test("two physical ports selected; deselected bridges are explicitly false for merge", async () => {
     await open({
         ...baseline,

@@ -37,7 +37,7 @@ func TestRuntimeConfigConsumerProductionAgentConfigAccessAllowlist(t *testing.T)
 		"main.go:main:address",
 		"main.go:preRun:selector:Read",
 		"main.go:preRun:argument:publishRuntimeConfig",
-		"main.go:runService:selector:Read",
+		"main.go:runService:selector:ReadForInstall",
 		// Installer-only persistence before any background workers start.
 		"main.go:runService:selector:Save",
 		"runtime_config.go:applyCommittedRuntimeConfig:assignment",

@@ -75,6 +75,50 @@ afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
 })
+test("live problems survive acknowledging a previous NIC change, hover does not fetch config", async () => {
+    mocks.notices.mockImplementation(async () => ({
+        notices: { ...pending },
+        issues: { 96: ["nic_empty", "home_missing", "services_missing", "disk_failed", "unknown"] },
+    }))
+    mount()
+    const button = await screen.findByRole("button", { name: /设置异常/ })
+    fireEvent.mouseEnter(button)
+    const hint = await screen.findByRole("tooltip")
+    expect(hint.textContent).toContain("监控网卡")
+    expect(hint.textContent).toContain("首页显示网卡")
+    expect(hint.textContent).toContain("服务选择")
+    expect(hint.textContent).toContain("监控磁盘分区")
+    expect(hint.textContent).not.toContain("unknown")
+    expect(mocks.get).not.toHaveBeenCalled()
+    expect(mocks.read).not.toHaveBeenCalled()
+    fireEvent.mouseLeave(button)
+    expect(screen.queryByRole("tooltip")).toBeNull()
+    fireEvent.click(button)
+    await screen.findByText("原来选择的网口已变化，已恢复默认统计。")
+    await act(async () => visible(true))
+    await waitFor(() => expect(document.querySelector("[data-nic-unread]")).toBeNull())
+    expect(document.querySelector("[data-config-warning]")).toBeTruthy()
+    expect(screen.getByRole("dialog").textContent).toContain("未选中可统计的网卡")
+    expect(mocks.set).not.toHaveBeenCalled()
+})
+test("a successful sample clears only the corrected problem", async () => {
+    let codes = ["nic_empty", "disk_duplicate"]
+    mocks.notices.mockImplementation(async () => ({ notices: {}, issues: { 96: codes } }))
+    mount()
+    const button = await screen.findByRole("button", { name: /设置异常/ })
+    fireEvent.focus(button)
+    fireEvent.mouseEnter(button)
+    expect(screen.getByRole("tooltip").textContent).toContain("监控网卡")
+    codes = ["disk_duplicate"]
+    fireEvent(window, new Event("online"))
+    await waitFor(() => expect(screen.getByRole("tooltip").textContent).not.toContain("监控网卡"))
+    expect(screen.getByRole("tooltip").textContent).toContain("路径重复")
+    expect(screen.getByRole("tooltip").querySelector("li")?.textContent).toMatch(/^1\.监控磁盘分区/)
+    codes = []
+    fireEvent(window, new Event("online"))
+    await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull())
+    expect(button.hasAttribute("data-config-warning")).toBe(false)
+})
 function mount(menuItem = false) {
     return render(
         <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
@@ -84,6 +128,25 @@ function mount(menuItem = false) {
         </SWRConfig>,
     )
 }
+test("invalid saved settings report each field after an authorized read", async () => {
+    mocks.notices.mockResolvedValue({})
+    mocks.get.mockResolvedValue(JSON.stringify({
+        ip_report_period: 5, report_delay: 8, hard_drive_partition_allowlist: ["/data", "/data"],
+        gpu: "bad", disable_command_execute: "bad", temperature: false, debug: false,
+    }))
+    mount()
+    fireEvent.click(screen.getByRole("button", { name: "Config" }))
+    await screen.findByRole("group", { name: "监控网卡" })
+    const summary = screen.getByRole("dialog").querySelector('[role="status"]')?.textContent
+    expect(summary).toContain("IP 更新间隔")
+    expect(summary).toContain("状态上报间隔")
+    expect(summary).toContain("监控磁盘分区")
+    expect(summary).toContain("GPU 监控")
+    expect(summary).toContain("禁用远程命令与文件管理")
+    expect(summary).not.toContain("调试日志")
+    expect(summary).not.toContain("温度监控")
+    expect(mocks.set).not.toHaveBeenCalled()
+})
 async function open(menuItem = false) {
     mount(menuItem)
     const button = await screen.findByRole("button", {

@@ -40,6 +40,7 @@ type monitorMetricStateSnapshot struct {
 	networkInterfaces  []model.NetworkInterfaceSpeed
 	networkSample      nic.Sample
 	networkEpoch       string
+	networkIssues      uint32
 	netInSpeed         uint64
 	netOutSpeed        uint64
 	netInTransfer      uint64
@@ -93,6 +94,7 @@ func captureMonitorTestState() monitorTestStateSnapshot {
 		metrics: monitorMetricStateSnapshot{
 			networkSample: networkSample, networkEpoch: networkCounterEpoch,
 			networkInterfaces: slices.Clone(networkInterfaceSpeeds),
+			networkIssues:     networkIssues,
 			netInSpeed:        netInSpeed, netOutSpeed: netOutSpeed,
 			netInTransfer: netInTransfer, netOutTransfer: netOutTransfer,
 			lastUpdateNetStats: lastUpdateNetStats, cachedBootTime: cachedBootTime,
@@ -131,6 +133,7 @@ func (s monitorTestStateSnapshot) restore() {
 
 	networkSample, networkCounterEpoch = s.metrics.networkSample, s.metrics.networkEpoch
 	networkInterfaceSpeeds = slices.Clone(s.metrics.networkInterfaces)
+	networkIssues = s.metrics.networkIssues
 	netInSpeed, netOutSpeed = s.metrics.netInSpeed, s.metrics.netOutSpeed
 	netInTransfer, netOutTransfer = s.metrics.netInTransfer, s.metrics.netOutTransfer
 	lastUpdateNetStats, cachedBootTime = s.metrics.lastUpdateNetStats, s.metrics.cachedBootTime
@@ -192,6 +195,7 @@ func seedMonitorMetricState(state monitorMetricStateSnapshot) {
 	defer geoIPLock.Unlock()
 
 	netInSpeed, netOutSpeed = state.netInSpeed, state.netOutSpeed
+	networkIssues = state.networkIssues
 	netInTransfer, netOutTransfer = state.netInTransfer, state.netOutTransfer
 	lastUpdateNetStats, cachedBootTime = state.lastUpdateNetStats, state.cachedBootTime
 	temperatureStat = slices.Clone(state.temperatureStat)

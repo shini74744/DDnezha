@@ -83,10 +83,14 @@ func GetState(ctx context.Context) (uint64, error) {
 	}
 
 	var used uint64
+	var readErr error
+	explicit, _ := ctx.Value(DiskKey).([]string)
 	for _, mountPath := range devices {
 		diskUsageOf, err := psDisk.Usage(mountPath)
 		if err == nil {
 			used += diskUsageOf.Used
+		} else if len(explicit) > 0 {
+			readErr = err
 		}
 	}
 
@@ -97,7 +101,8 @@ func GetState(ctx context.Context) (uint64, error) {
 		}
 	}
 
-	return used, nil
+	// Keep the existing usable total even when one chosen path failed.
+	return used, readErr
 }
 
 func getDevices(ctx context.Context) (map[string]string, error) {

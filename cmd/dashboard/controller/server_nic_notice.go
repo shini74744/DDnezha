@@ -8,21 +8,30 @@ import (
 	"strconv"
 )
 
-// @Summary List unread NIC change reminders
+// @Summary List unread NIC change reminders and optional live setting warnings
 // @Security BearerAuth
 // @Tags server
 // @Produce json
+// @Param include_issues query bool false "Include configuration warning codes alongside notices"
 // @Success 200 {object} model.CommonResponse[map[string]string]
 // @Router /server/nic-change-reminders [get]
-func listNICSelectionNotices(c *gin.Context) (map[uint64]string, error) {
+func listNICSelectionNotices(c *gin.Context) (any, error) {
 	result := make(map[uint64]string)
 	ids := make(map[string]uint64)
+	var permitted []*model.Server
+	withIssues := c.Query("include_issues") == "1"
 	for _, server := range singleton.ServerShared.GetSortedList() {
 		if server != nil && server.HasPermission(c) {
 			ids[server.UUID] = server.GetID()
+			if withIssues {
+				permitted = append(permitted, server)
+			}
 		}
 	}
 	if len(ids) == 0 {
+		if withIssues {
+			return configReminders{result, map[uint64][]string{}}, nil
+		}
 		return result, nil
 	}
 	uuids := make([]string, 0, len(ids))
@@ -35,6 +44,9 @@ func listNICSelectionNotices(c *gin.Context) (map[uint64]string, error) {
 	}
 	for _, row := range rows {
 		result[ids[row.UUID]] = row.EventID
+	}
+	if withIssues {
+		return configReminders{result, collectConfigIssues(permitted)}, nil
 	}
 	return result, nil
 }

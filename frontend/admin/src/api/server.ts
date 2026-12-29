@@ -94,8 +94,12 @@ export const setServerConfig = async (
     return fetcher<ModelServerTaskResponse>(FetcherMethod.POST, `/api/v1/server/config`, data)
 }
 
-export const getNICChangeReminders = async (): Promise<Record<string, string>> =>
-    fetcher(FetcherMethod.GET, "/api/v1/server/nic-change-reminders", null)
+export type ConfigReminders = {
+    notices: Record<string, string>
+    issues: Record<string, string[]>
+}
+export const getNICChangeReminders = async (): Promise<ConfigReminders | Record<string, string>> =>
+    fetcher(FetcherMethod.GET, "/api/v1/server/nic-change-reminders?include_issues=1", null)
 
 export const acknowledgeNICChange = async (id: number, eventID: string): Promise<boolean> =>
     fetcher(FetcherMethod.POST, "/api/v1/server/" + id + "/nic-change-read", { event_id: eventID })

@@ -6,6 +6,7 @@ import (
 	"github.com/nezhahq/agent/model"
 	"github.com/nezhahq/agent/pkg/monitor/nic"
 	"github.com/nezhahq/agent/pkg/util"
+	pb "github.com/nezhahq/agent/proto"
 	"sort"
 	"time"
 )
@@ -16,6 +17,7 @@ var networkNow = time.Now
 var networkSample nic.Sample
 var networkCounterEpoch string
 var networkInterfaceSpeeds []model.NetworkInterfaceSpeed
+var networkIssues uint32
 
 func TrackNetworkSpeed(config *model.AgentConfig) {
 	var allow map[string]bool
@@ -25,6 +27,7 @@ func TrackNetworkSpeed(config *model.AgentConfig) {
 	current, err := nicStateProbe(context.WithValue(context.Background(), nic.NICKey, allow))
 	if err != nil {
 		metricLock.Lock()
+		networkIssues = uint32(pb.ConfigIssue_NIC_READ_FAILED)
 		for i := range networkInterfaceSpeeds {
 			networkInterfaceSpeeds[i].Available = false
 			networkInterfaceSpeeds[i].CountersAvailable = false
@@ -35,6 +38,13 @@ func TrackNetworkSpeed(config *model.AgentConfig) {
 	now := uint64(networkNow().Unix())
 	metricLock.Lock()
 	defer metricLock.Unlock()
+	networkIssues = 0
+	for name, enabled := range allow {
+		if _, present := current.Interfaces[name]; enabled && !present {
+			networkIssues = uint32(pb.ConfigIssue_NIC_MISSING)
+			break
+		}
+	}
 	changed := networkCounterEpoch == "" || !current.ContinuousFrom(networkSample)
 	if changed {
 		epoch, err := uuid.GenerateUUID()

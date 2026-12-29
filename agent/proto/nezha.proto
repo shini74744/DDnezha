@@ -63,6 +63,20 @@ message State {
   // Opaque token for a completed automatic NIC selection fallback.
   string nic_selection_reset_id = 25;
   repeated State_NetworkInterface network_interfaces = 26;
+  // Bitwise OR of ConfigIssue values. No configuration values or paths.
+  uint32 config_issues = 27;
+}
+
+enum ConfigIssue {
+  NONE = 0;
+  NIC_READ_FAILED = 1;
+  NIC_MISSING = 2;
+  DISK_READ_FAILED = 4;
+  DISK_DUPLICATE = 8;
+  CONNECTION_READ_FAILED = 16;
+  PROCESS_READ_FAILED = 32;
+  GPU_READ_FAILED = 64;
+  TEMPERATURE_READ_FAILED = 128;
 }
 
 // State_GPU carries per-card figures. Index-aligned with Host.gpu, matching

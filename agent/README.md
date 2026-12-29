@@ -1,8 +1,8 @@
 # DDnezha Agent
 
-基于 Nezha Agent 的自有发行版，与主面板在 **shini74744/DDnezha** 同仓库维护、分别递增版本。Agent v1.0.1 使用旧目录；v1.0.2 起改为 DDnezha 独立安装。当前 Agent **v1.0.16** 可配合主面板 **v0.0.53** 使用，管理入口区分为 `agent.sh` 与 `nezha.sh`。源码版本不代表线上节点已迁移，现有节点须逐实例核对并保留原 UUID／独立密钥，其他配置和服务不动。
+基于 Nezha Agent 的自有发行版，与主面板在 **shini74744/DDnezha** 同仓库维护、分别递增版本。Agent v1.0.1 使用旧目录；v1.0.2 起改为 DDnezha 独立安装。当前 Agent **v1.0.17** 可配合主面板 **v0.0.55** 使用，管理入口区分为 `agent.sh` 与 `nezha.sh`。源码版本不代表线上节点已迁移，现有节点须逐实例核对并保留原 UUID／独立密钥，其他配置和服务不动。
 
-v1.0.16 默认统计直绑公网 IPv4 或 IPv6 的物理网卡和 VPS 主网卡。已有手动选择保留。仅通过 NAT 上网的机器需要手动选卡。公网出口标记只表示选路。详见[网卡选择说明](https://github.com/shini74744/DDnezha/blob/agent-v1.0.16/docs/network-interface-selection.md)。
+v1.0.17 默认统计直绑公网 IPv4 或 IPv6 的物理网卡和 VPS 主网卡。新装或更换安装凭据复用服务器编号时重新识别。普通升级、重启和相同凭据修复安装保留手动选择。采集异常提醒需要配套面板支持。仅通过 NAT 上网的机器需要手动选卡。公网出口标记只表示选路。详见[网卡选择说明](https://github.com/shini74744/DDnezha/blob/agent-v1.0.17/docs/network-interface-selection.md)。
 
 安装、自动更新及面板触发升级只使用自有仓库，不回退旧 Agent 仓库、官方 GitHub、Gitee 或 AtomGit。旧仓库保留历史、不再发布。
 

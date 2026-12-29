@@ -3,6 +3,7 @@ import { HomeNetworkPicker } from "@/components/home-network-picker"
 import { NetworkInterfacePicker } from "@/components/network-interface-picker"
 import { NICChangeReminder, useNICChangeReminder } from "@/components/nic-change-reminder"
 import { ServerServicePicker } from "@/components/server-service-picker"
+import { ConfigIssueTooltip, ConfigWarningIcon, IssueList, describeIssues } from "@/components/server-config-issues"
 import { Button, ButtonProps } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -26,7 +27,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
-import { IconButton } from "@/components/xui/icon-button"
 import { useHomeNetworkDraft } from "@/hooks/use-home-network-draft"
 import { singleAgentConfigLabels } from "@/lib/agent-config-fields"
 import { completeTaskResult } from "@/lib/agent-task-result"
@@ -35,7 +35,7 @@ import { asOptionalField, cn } from "@/lib/utils"
 import { ModelServerTaskResponse } from "@/types"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { CogIcon } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -57,20 +57,21 @@ const agentConfigSchema = z.object({
                     const partitions = JSON.parse(val)
                     return (
                         Array.isArray(partitions) &&
-                        partitions.every((item) => typeof item === "string")
+                        partitions.every((item) => typeof item === "string" && item.trim().length > 0) &&
+                        new Set(partitions).size === partitions.length
                     )
                 } catch {
                     return false
                 }
             },
             {
-                message: '请填写分区名称的 JSON 数组，例如 ["/", "/data"]。',
+                message: '请填写分区名称的 JSON 数组，例如 ["/", "/data"]。路径不能为空或重复。',
             },
         ),
     ),
-    ip_report_period: asOptionalField(z.coerce.number().int().min(30)),
+    ip_report_period: asOptionalField(z.coerce.number().int("请输入整数秒").min(30, "IP 更新间隔至少为 30 秒")),
     nic_allowlist: asOptionalField(z.record(z.string(), z.boolean()).nullable()),
-    report_delay: asOptionalField(z.coerce.number().int().min(1).max(4)),
+    report_delay: asOptionalField(z.coerce.number().int("请输入整数秒").min(1, "状态上报间隔为 1 至 4 秒").max(4, "状态上报间隔为 1 至 4 秒")),
     skip_connection_count: asOptionalField(z.boolean()),
     skip_procs_count: asOptionalField(z.boolean()),
     temperature: asOptionalField(z.boolean()),
@@ -136,8 +137,47 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
     const [inventory, setInventory] = useState<unknown>()
     const [loading, setLoading] = useState(true)
     const [open, setOpen] = useState(false)
-    const { notices } = useNICChangeReminder()
+    const { notices, issues } = useNICChangeReminder()
     const unread = notices[sid]
+    const tooltipId = useId()
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+    const [readIssues, setReadIssues] = useState<string[]>([])
+    const messages = [...new Set([...describeIssues(issues?.[sid]), ...readIssues])]
+    const tips = unread ? [...messages, "网口变化待查看"] : messages
+    const warned = messages.length > 0
+    const showTooltip = !open && !!anchor && tips.length > 0
+    const trigger = {
+        "aria-describedby": showTooltip ? tooltipId : undefined,
+        onMouseEnter: (event: React.MouseEvent<HTMLButtonElement>) => {
+            if (tips.length) setAnchor(event.currentTarget)
+        },
+        onMouseLeave: () => setAnchor(null),
+        onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+            if (tips.length && event.currentTarget.matches(":focus-visible")) setAnchor(event.currentTarget)
+        },
+        onBlur: () => setAnchor(null),
+        onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+            if (event.key === "Escape") setAnchor(null)
+        },
+    }
+    function checkSettings(parsed: AgentConfig & { network_interfaces?: unknown }) {
+        const invalid = agentConfigSchema.safeParse({
+            ...parsed,
+            hard_drive_partition_allowlist_raw: JSON.stringify(parsed.hard_drive_partition_allowlist),
+        })
+        const problems: string[] = []
+        if (!invalid.success) {
+            for (const issue of invalid.error.issues) {
+                const field = String(issue.path[0]).replace(/_raw$/, "")
+                const label = singleAgentConfigLabels[field] ?? "配置"
+                problems.push(label + " · " + (issue.code === "invalid_type" ? "设置格式错误" : issue.message))
+            }
+        }
+        if (parsed.network_interfaces != null && !parseNetworkInventory(parsed.network_interfaces)?.available) {
+            problems.push("监控网卡 · 设备列表读取失败，已保留原设置")
+        }
+        setReadIssues(problems)
+    }
     const noticeRef = useRef(unread)
     noticeRef.current = unread
     const [openedNotice, setOpenedNotice] = useState<string>()
@@ -148,6 +188,7 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
         dispatched.current = undefined
         setOpenedNotice(undefined)
         if (value) {
+            setAnchor(null)
             setLoading(true)
             setData(undefined)
             setInventory(undefined)
@@ -163,6 +204,7 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
             try {
                 const parsed = await readAgentConfig(sid)
                 if (active) {
+                    checkSettings(parsed)
                     setData(parsed)
                     setInventory(parsed.network_interfaces)
                     setOpenedNotice(noticeRef.current)
@@ -224,6 +266,7 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
             try {
                 const parsed = await readAgentConfig(sid)
                 if (!active || submitting.current || dispatched.current) return
+                checkSettings(parsed)
                 const latestInventory = parseNetworkInventory(parsed.network_interfaces)
                 if (!latestInventory?.available) return
                 setInventory(latestInventory)
@@ -231,7 +274,9 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                     parsed.nic_allowlist,
                 )
                 if (
-                    Object.prototype.hasOwnProperty.call(parsed, "nic_allowlist") &&
+                    // The public-device Agent omits empty maps after returning to automatic mode.
+                    (Object.prototype.hasOwnProperty.call(parsed, "nic_allowlist") ||
+                        latestInventory.default_policy === "public_device") &&
                     selection.success &&
                     !form.getFieldState("nic_allowlist").isDirty
                 ) {
@@ -341,13 +386,15 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
             <DialogTrigger asChild>
                 {menuItem ? (
                     <button
+                        {...trigger}
                         type="button"
                         className="flex w-full items-center text-sm px-2 py-2 hover:bg-accent hover:text-accent-foreground"
                         onClick={() => changeOpen(true)}
                     >
-                        <span className="relative mr-2">
-                            <CogIcon className="h-4 w-4" />
-                            {unread && (
+                        <span className="relative mr-2 flex size-5 items-center justify-center">
+                            {warned ? <ConfigWarningIcon /> : <CogIcon className="h-4 w-4" />}
+                            {warned && <span className="sr-only">设置异常</span>}
+                            {!warned && unread && (
                                 <span
                                     aria-label="网口变化待查看"
                                     className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-background"
@@ -357,20 +404,26 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                         <span>{t("Config")}</span>
                     </button>
                 ) : (
-                    <IconButton
+                    <Button
                         {...props}
-                        icon="cog"
-                        aria-label={unread ? "配置，网口变化待查看" : t("Config")}
+                        {...trigger}
+                        size="icon"
+                        aria-label={warned ? "配置，设置异常" : unread ? "配置，网口变化待查看" : t("Config")}
+                        data-config-warning={warned ? "true" : undefined}
                         data-nic-unread={unread ? "true" : undefined}
                         className={cn(
                             "relative rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]",
                             props.className,
-                            unread &&
-                                "after:absolute after:right-1 after:top-1 after:h-2 after:w-2 after:rounded-full after:bg-red-500 after:ring-2 after:ring-background",
+                            warned
+                                ? "border-red-500/35 bg-red-500/[0.06] hover:bg-red-500/[0.12] [&_svg]:size-5"
+                                : unread && "after:absolute after:right-1 after:top-1 after:h-2 after:w-2 after:rounded-full after:bg-red-500 after:ring-2 after:ring-background",
                         )}
-                    />
+                    >
+                        {warned ? <ConfigWarningIcon /> : <CogIcon />}
+                    </Button>
                 )}
             </DialogTrigger>
+            {showTooltip && <ConfigIssueTooltip id={tooltipId} anchor={anchor} messages={tips} />}
             <DialogContent className="sm:max-w-xl">
                 {loading ? (
                     <div className="items-center mx-1">
@@ -386,8 +439,13 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                                 <DialogTitle>{t("EditServerConfig")}</DialogTitle>
                                 <DialogDescription />
                             </DialogHeader>
+                            {warned && (
+                                <div role="status" className="mt-3 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-red-800 dark:text-red-200">
+                                    <IssueList messages={messages} />
+                                </div>
+                            )}
                             <Form {...form}>
-                                <form onSubmit={form.handleSubmit(onSubmit)} className="my-2">
+                                <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="my-2">
                                     <fieldset disabled={isSubmitting} className="min-w-0 space-y-2">
                                         <FormField
                                             control={form.control}

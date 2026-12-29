@@ -60,6 +60,9 @@ export function NetworkInterfacePicker({
         <details className="min-w-0 rounded-md border border-input p-3" data-monitor-nic-picker>
             <summary className="cursor-pointer break-words text-sm">
                 选择监控网卡 · {automatic ? "默认" : "已选择 " + selectedCount + " 个网卡"}
+                {publicOnly && !rows.some((row) => !row.missing && interfaceSelected(row, value)) && (
+                    <span className="ml-2 inline-block text-xs text-red-700 dark:text-red-300">暂无网卡参与统计</span>
+                )}
             </summary>
             <div className="mt-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -85,7 +88,12 @@ export function NetworkInterfacePicker({
                 </div>
                 {publicOnly && automatic && selectedCount === 0 && (
                     <p role="status" className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-5 text-amber-800 dark:text-amber-300">
-                        未识别到直绑公网 IP 的主网卡，默认不统计流量。仅通过 NAT 上网时，请手动勾选出口网卡。
+                        未识别到直绑公网 IP 的主网卡，当前不统计流量。请手动勾选需要统计的网卡。
+                    </p>
+                )}
+                {detected && !automatic && selectedCount === 0 && (
+                    <p role="status" className="text-xs leading-5 text-amber-800 dark:text-amber-300">
+                        已取消全部监控网卡。需要统计流量时，请勾选网卡或恢复默认。
                     </p>
                 )}
                 {hasEgress && (

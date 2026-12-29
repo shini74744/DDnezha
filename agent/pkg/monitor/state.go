@@ -10,6 +10,7 @@ import (
 	"github.com/nezhahq/agent/model"
 	"github.com/nezhahq/agent/pkg/monitor/disk"
 	"github.com/nezhahq/agent/pkg/monitor/frequency"
+	pb "github.com/nezhahq/agent/proto"
 )
 
 var cpuFrequencyProbe = frequency.Get
@@ -48,7 +49,7 @@ func GetState(config *model.AgentConfig, skipConnectionCount bool, skipProcsCoun
 		}
 	}
 
-	result.DiskUsed = getDiskUsed(config)
+	result.DiskUsed, result.ConfigIssues = getDiskUsed(config)
 	diskIO := diskIOStateProbe(context.Background())
 	result.DiskReadSpeed, result.DiskWriteSpeed, result.DiskIOAvailable = diskIO.ReadSpeed, diskIO.WriteSpeed, diskIO.Available
 	loadState := tryStat(context.Background(), Load, loadStateProbe)
@@ -60,6 +61,7 @@ func GetState(config *model.AgentConfig, skipConnectionCount bool, skipProcsCoun
 		processIDs, err := processIDsProbe()
 		if err != nil {
 			printf("process.Pids error: %v", err)
+			result.ConfigIssues |= uint32(pb.ConfigIssue_PROCESS_READ_FAILED)
 		} else {
 			result.ProcessCount = uint64(len(processIDs))
 		}
@@ -90,7 +92,18 @@ func GetState(config *model.AgentConfig, skipConnectionCount bool, skipProcsCoun
 		}
 	}
 
+	if config != nil && (config.GPU || config.Temperature) {
+		stateLock.Lock()
+		if config.GPU && statDataFetchAttempts[GPU] >= maxDeviceDataFetchAttempts {
+			result.ConfigIssues |= uint32(pb.ConfigIssue_GPU_READ_FAILED)
+		}
+		if config.Temperature && statDataFetchAttempts[Temperatures] >= maxDeviceDataFetchAttempts {
+			result.ConfigIssues |= uint32(pb.ConfigIssue_TEMPERATURE_READ_FAILED)
+		}
+		stateLock.Unlock()
+	}
 	metricLock.RLock()
+	result.ConfigIssues |= networkIssues
 	result.NetInTransfer, result.NetOutTransfer = netInTransfer, netOutTransfer
 	result.NetworkCounterEpoch = networkCounterEpoch
 	result.NetworkInterfaces = slices.Clone(networkInterfaceSpeeds)
@@ -98,27 +111,38 @@ func GetState(config *model.AgentConfig, skipConnectionCount bool, skipProcsCoun
 	result.Uptime = uint64(time.Since(cachedBootTime).Seconds())
 	metricLock.RUnlock()
 	if !skipConnectionCount {
-		result.TcpConnCount, result.UdpConnCount = getConns()
+		connectionState, err := connStateProbe(context.Background())
+		if err != nil || len(connectionState) < 2 {
+			result.ConfigIssues |= uint32(pb.ConfigIssue_CONNECTION_READ_FAILED)
+		} else {
+			result.TcpConnCount, result.UdpConnCount = connectionState[0], connectionState[1]
+		}
 	}
 	return &result
 }
 
-func getDiskUsed(config *model.AgentConfig) uint64 {
+func getDiskUsed(config *model.AgentConfig) (uint64, uint32) {
 	var allowlist []string
 	if config != nil {
 		allowlist = config.HardDrivePartitionAllowlist
 	}
 	ctx := context.WithValue(context.Background(), disk.DiskKey, allowlist)
-	used, _ := diskStateProbe(ctx)
-	return used
-}
-
-func getConns() (tcpConnCount, udpConnCount uint64) {
-	connectionState, err := connStateProbe(context.Background())
-	if err != nil || len(connectionState) < 2 {
-		return 0, 0
+	used, err := diskStateProbe(ctx)
+	var issues uint32
+	if err != nil {
+		issues |= uint32(pb.ConfigIssue_DISK_READ_FAILED)
 	}
-	return connectionState[0], connectionState[1]
+	if len(allowlist) > 1 {
+		seen := make(map[string]bool, len(allowlist))
+		for _, name := range allowlist {
+			if seen[name] {
+				issues |= uint32(pb.ConfigIssue_DISK_DUPLICATE)
+				break
+			}
+			seen[name] = true
+		}
+	}
+	return used, issues
 }
 
 func updateTemperatureStat() {

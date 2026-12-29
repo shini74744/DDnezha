@@ -22,6 +22,7 @@ type SensorTemperature struct {
 type HostState struct {
 	NetworkInterfaces   []NetworkInterfaceSpeed
 	NetworkCounterEpoch string
+	ConfigIssues        uint32
 	CPUFrequencyMHz     float64
 	CPUFrequencyKind    string
 	CPU                 float64
@@ -86,6 +87,7 @@ func (s *HostState) PB() *pb.State {
 	return &pb.State{
 		NetworkInterfaces:   nics,
 		NetworkCounterEpoch: s.NetworkCounterEpoch,
+		ConfigIssues:        s.ConfigIssues,
 		CpuFrequencyMhz:     s.CPUFrequencyMHz,
 		CpuFrequencyKind:    s.CPUFrequencyKind,
 		Cpu:                 s.CPU,

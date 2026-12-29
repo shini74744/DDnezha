@@ -404,7 +404,7 @@ func runService(action string, path string) {
 
 	if action == "install" {
 		initName := s.Platform()
-		if err := agentConfig.Read(path); err != nil {
+		if err := agentConfig.ReadForInstall(path); err != nil {
 			log.Fatalf("init config failed: %v", err)
 		}
 		// Persist installer environment overrides while retaining all other settings and UUID.

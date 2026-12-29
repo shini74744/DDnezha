@@ -31,6 +31,7 @@ type SensorTemperature struct {
 type HostState struct {
 	NetworkInterfaces   []NetworkInterfaceSpeed `json:"network_interfaces,omitempty"`
 	NICSelectionResetID string                  `json:"-"`
+	ConfigIssues        uint32                  `json:"-"`
 
 	NetworkCounterEpoch string              `json:"network_counter_epoch,omitempty"`
 	CPUFrequencyMHz     float64             `json:"cpu_frequency_mhz,omitempty"`
@@ -98,6 +99,7 @@ func (s *HostState) PB() *pb.State {
 	return &pb.State{
 		NetworkInterfaces:   nics,
 		NicSelectionResetId: s.NICSelectionResetID,
+		ConfigIssues:        s.ConfigIssues,
 		NetworkCounterEpoch: s.NetworkCounterEpoch,
 		CpuFrequencyMhz:     s.CPUFrequencyMHz,
 		CpuFrequencyKind:    s.CPUFrequencyKind,
@@ -149,6 +151,7 @@ func PB2State(s *pb.State) HostState {
 	return HostState{
 		NetworkInterfaces:   decodeNetworkInterfaces(s.GetNetworkInterfaces()),
 		NICSelectionResetID: s.GetNicSelectionResetId(),
+		ConfigIssues:        s.GetConfigIssues(),
 		NetworkCounterEpoch: s.GetNetworkCounterEpoch(),
 		CPUFrequencyMHz:     s.GetCpuFrequencyMhz(),
 		CPUFrequencyKind:    s.GetCpuFrequencyKind(),
