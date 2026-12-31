@@ -115,13 +115,16 @@ func (agent *Agent) stageInstallation() error {
 		return fmt.Errorf("open fixture binary: %w", err)
 	}
 	defer src.Close()
-	out, err := os.OpenFile(agent.executablePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+	out, err := os.OpenFile(agent.executablePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("stage fixture binary: %w", err)
 	}
-	_, copyErr := io.Copy(out, src)
-	if err := errors.Join(copyErr, out.Close()); err != nil {
-		return fmt.Errorf("copy fixture binary: %w", err)
+	if _, err := io.Copy(out, src); err != nil {
+		return fmt.Errorf("copy fixture binary: %w", errors.Join(err, out.Close()))
+	}
+	// Only the owner may run a fully copied fixture.
+	if err := errors.Join(out.Chmod(0o500), out.Close()); err != nil {
+		return fmt.Errorf("finalize fixture binary: %w", err)
 	}
 	return os.WriteFile(filepath.Join(dir, ".DDnezha-owned"), []byte("DDnezha\n"), 0600)
 }

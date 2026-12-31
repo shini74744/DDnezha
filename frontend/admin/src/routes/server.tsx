@@ -54,7 +54,7 @@ function CopyableIP({ address }: { address: string }) {
             role="button"
             tabIndex={0}
             aria-label={`${t("Copy")} ${address}`}
-            className="cursor-pointer"
+            className="cursor-pointer hover:text-blue-600 dark:hover:text-blue-400"
             onClick={copy}
             onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {

@@ -34,6 +34,30 @@ for (const width of [320, 390, 1440]) test("offline server IP remains visible an
   expect(sameHeightAsPlainText).toBe(true);
   const ipButton = (address:string) => page.getByRole("button").and(page.getByText(address, {exact:true}));
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  if (await page.evaluate(() => matchMedia("(hover: hover)").matches)) {
+    const v4 = ipButton("192.0.2.82"), v6 = ipButton(ipv6);
+    const cell = row.locator('[data-column="ip"] .server-text');
+    const normal = await cell.evaluate(el => getComputedStyle(el).color);
+    const blue = await page.evaluate(theme => {
+      const probe = document.createElement("span");
+      probe.style.color = theme === "dark" ? "var(--color-blue-400)" : "var(--color-blue-600)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, dashboardTheme);
+    expect(blue).not.toBe(normal);
+    await v4.hover();
+    await expect(v4).toHaveCSS("color", blue);
+    await expect(v6).toHaveCSS("color", normal);
+    await expect(cell).toHaveCSS("color", normal);
+    await v6.hover();
+    await expect(v6).toHaveCSS("color", blue);
+    await expect(v4).toHaveCSS("color", normal);
+    await expect(cell).toHaveCSS("color", normal);
+    await page.mouse.move(0, 0);
+    await expect(v6).toHaveCSS("color", normal);
+  }
   await ipButton("192.0.2.82").click();
   await expect.poll(clipboard).toBe("192.0.2.82");
   const success = page.locator('[data-sonner-toast][data-type="success"]');
