@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useHomeCardLive, useHomeListActive } from "@/context/home-list-active";
 import { alignVisibleProviderLogos } from "@/components/ProviderLogo";
-import { useServerGridSizing } from "@/hooks/use-server-grid-sizing";
+import { supportsGlassTiles, useServerGridSizing } from "@/hooks/use-server-grid-sizing";
 import "@/components/server-grid-sizing.css";
 import { HomeTrafficProvider } from "@appearance/site/traffic";
 import "@appearance/site/overview-surfaces.css";
@@ -718,6 +718,7 @@ export default function Servers({
 				) : (
 					<section ref={serverGrid} data-size-cards={sizeCards || undefined} onPointerDownCapture={warmDetailCharts} onFocusCapture={warmDetailCharts} className="grid grid-cols-1 gap-2 md:grid-cols-2 mt-6 server-card-list">
 						<ServerRows active={homeActive} now={nezhaWsData.now} servers={gridRows.servers} Card={CardView} />
+						{sizeCards && background.enabled && supportsGlassTiles() && <div data-glass-tiles aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10" />}
 					</section>
 				)
 			) : (

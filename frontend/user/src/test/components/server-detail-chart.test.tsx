@@ -98,7 +98,9 @@ vi.mock("recharts", () => {
 			);
 		},
 		Treemap: genericChart,
-		XAxis: createElement("x-axis"),
+		XAxis: ({ domain }: { domain?: number[] }) => (
+			<div data-testid="x-axis" data-end={domain?.[1]} />
+		),
 		YAxis: ({
 			tickFormatter,
 		}: {
@@ -449,6 +451,53 @@ describe("ServerDetailChart", () => {
 		await user.click(screen.getByText("serverDetailChart.period1d"));
 
 		expect(detailChartMocks.fetchServerMetrics).not.toHaveBeenCalled();
+	});
+
+	it("updates the live reading, history window and replaced samples independently", async () => {
+		const user = userEvent.setup();
+		seedWebSocketData();
+		detailChartMocks.fetchServerMetrics.mockImplementation(
+			async (_id: number, metric: string) => metricsResponse(metric),
+		);
+		const client = createTestQueryClient();
+		const ui = () => (
+			<QueryClientProvider client={client}>
+				<ServerDetailChart server_id="7" />
+			</QueryClientProvider>
+		);
+		const view = render(ui());
+		await user.click(await screen.findByText("serverDetailChart.period1d"));
+		const cpu = () => {
+			const chart = screen.getAllByTestId("area-chart").find(
+				item => item.querySelector('[data-key="cpu"]'),
+			);
+			if (!chart) throw new Error("CPU chart has not loaded");
+			return chart;
+		};
+		await waitFor(() => expect(cpu()).toHaveAttribute("data-points", "3"));
+		const points = cpu().getAttribute("data-values");
+		const report = detailChartMocks.lastData;
+		if (!report) throw new Error("Missing initial WebSocket report");
+		const node = report.servers[0];
+		const now = report.now + 1000;
+		detailChartMocks.lastData = websocketPayload(
+			{ ...node, state: { ...node.state, cpu: 71 } }, now,
+		);
+		view.rerender(ui());
+		expect(screen.getByText("71.00%")).toBeInTheDocument();
+		expect(cpu()).toHaveAttribute("data-values", points);
+		expect(within(cpu()).getByTestId("x-axis")).toHaveAttribute("data-end", String(now));
+
+		await act(async () => {
+			client.setQueryData(["metric-history", 7, ["cpu"], "1d"], [
+				[{ ts: now, value: 81 }],
+			]);
+		});
+		await waitFor(() => expect(cpu()).toHaveAttribute("data-points", "1"));
+		expect(cpu()).toHaveAttribute(
+			"data-values", JSON.stringify([{ timeStamp: String(now), cpu: 81 }]),
+		);
+		expect(screen.getByText("71.00%")).toBeInTheDocument();
 	});
 
 	it("fetches every historical metric group for the selected period", async () => {

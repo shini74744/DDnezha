@@ -1,5 +1,5 @@
-import { metricTimeAxis, metricTimeWindow } from "@/lib/metric-time-window";
-import MetricTimeTick from "@/components/MetricTimeTick";
+import { metricTimeWindow } from "@/lib/metric-time-window";
+import { metricGrid, metricMargin, metricXAxis, percentAxis } from "./metric-chart-parts";
 import ChartDetailButton from "@/components/ChartDetail";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -8,10 +8,8 @@ import { useTranslation } from "react-i18next";
 import {
 	Area,
 	AreaChart,
-	CartesianGrid,
 	Line,
 	LineChart,
-	XAxis,
 	YAxis,
 } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
@@ -24,7 +22,7 @@ import AnimatedCircularProgressBar from "@/components/ui/animated-circular-progr
 import ChartSkeleton from "@/components/loading/ChartSkeleton";
 import { fetchServerMetrics } from "@/lib/nezha-api";
 import { formatBytes } from "@/lib/format";
-import { cn, formatRelativeTime, formatTime } from "@/lib/utils";
+import { cn, formatTime } from "@/lib/utils";
 import type {
 	MetricDataPoint,
 	MetricPeriod,
@@ -42,6 +40,13 @@ type Point = {
 const rate = (value: number) => `${formatBytes(value)}/s`;
 const validRate = (value?: number) =>
 	Number.isFinite(value ?? 0) && (value ?? 0) >= 0 ? (value ?? 0) : null;
+const ioAxis = (
+	<YAxis tickLine={false} axisLine={false} mirror tickMargin={-15}
+		domain={[0, "auto"]}
+		tickFormatter={(value) => rate(Number(value)).replace(/\s/g, "")}
+	/>
+);
+
 const config = {
 	disk: { label: "磁盘" },
 	read: { label: "读取" },
@@ -118,8 +123,8 @@ export default function ServerDiskChart({
 	const io = selection.serverId === data.id && selection.io;
 	const toggle = () => setSelection({ serverId: data.id, io: !io });
 	const realtime = useMemo(
-		() => realtimeDiskPoints(messageHistory, data, now),
-		[messageHistory, data, now],
+		() => period === "realtime" ? realtimeDiskPoints(messageHistory, data, now) : undefined,
+		[period, messageHistory, data, now],
 	);
 	const disk =
 		data.host.disk_total > 0
@@ -146,7 +151,7 @@ export default function ServerDiskChart({
 		},
 	});
 	const points = useMemo<Point[]>(() => {
-		if (period === "realtime") return realtime;
+		if (realtime) return realtime;
 		if (!historical.data) return [];
 		if (io)
 			return mergeDiskIOHistory(historical.data[0], historical.data[1] ?? []);
@@ -157,34 +162,16 @@ export default function ServerDiskChart({
 					? (point.value / data.host.disk_total) * 100
 					: 0,
 		}));
-	}, [period, realtime, historical.data, io, data.host.disk_total]);
+	}, [realtime, historical.data, io, data.host.disk_total]);
 	const loading = period !== "realtime" && historical.isPending;
 	const failed = period !== "realtime" && historical.isError;
 	const unavailable =
 		io && !points.some((point) => point.read != null || point.write != null);
 	const axes = (
 		<>
-			<CartesianGrid vertical={false} />
-			<XAxis tick={<MetricTimeTick />}
-				dataKey="timeStamp"
-				tickLine={false}
-				axisLine={false}
-				tickMargin={8}
-				minTickGap={200}
-				interval="preserveStartEnd"
-				tickFormatter={(value) => formatRelativeTime(value)}
-                                {...metricTimeAxis(period,now)}
-			/>
-			<YAxis
-				tickLine={false}
-				axisLine={false}
-				mirror
-				tickMargin={-15}
-				domain={io ? [0, "auto"] : [0, 100]}
-				tickFormatter={(value) =>
-					io ? rate(Number(value)).replace(/\s/g, "") : `${value}%`
-				}
-			/>
+			{metricGrid}
+			{metricXAxis(period, now)}
+			{io ? ioAxis : percentAxis}
 			<ChartTooltip
 				isAnimationActive={false}
 				content={
@@ -292,7 +279,7 @@ export default function ServerDiskChart({
 										syncId="serverDetailCharts"
 										accessibilityLayer
 										data={points}
-										margin={{ top: 12, left: 12, right: 12 }}
+										margin={metricMargin}
 									>
 										{axes}
 										<Line
@@ -319,7 +306,7 @@ export default function ServerDiskChart({
 										syncId="serverDetailCharts"
 										accessibilityLayer
 										data={points}
-										margin={{ top: 12, left: 12, right: 12 }}
+										margin={metricMargin}
 									>
 										{axes}
 										<Area

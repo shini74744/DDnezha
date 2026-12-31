@@ -80,14 +80,24 @@ export function NativeBackground(){
  },[f]);
  const next=()=>setSelection(s=>s && s.key===selection?.key && s.index===selection.index?{...s,index:s.index+1}:s);
  if(!f.enabled||!selection?.items.length)return null;
- // A single clipped backdrop keeps the metrics in the normal scroll layer.
- // Use the ordinary per-card filter until the grid has a valid outline.
+ // Keep blur behind the grid, separate from card contents. Use the original
+ // filter until the layout observer supplies tiles or a shared outline.
  const grid = ".server-card-list[data-size-cards][data-grid-glass]";
  return <>
   <style data-nz-background-cards>{`
    html:not(.dark) .bg-card{background-color:rgba(255,255,255,${f.lightOpacity});backdrop-filter:blur(${f.lightBlur}px);-webkit-backdrop-filter:blur(${f.lightBlur}px);border-color:rgba(255,255,255,.3)}
    .dark .bg-card{background-color:rgba(13,11,9,${f.darkOpacity});backdrop-filter:blur(${f.darkBlur}px);border-color:rgba(13,11,9,.1)}
+   .server-card-list[data-size-cards][data-card-glass]{position:relative;isolation:isolate}
    ${grid}{position:relative;isolation:isolate}
+   .server-card-list[data-size-cards][data-card-glass] > [data-glass-tiles] > div{
+    position:absolute;backdrop-filter:blur(${f.lightBlur}px)
+   }
+   .dark .server-card-list[data-size-cards][data-card-glass] > [data-glass-tiles] > div{
+    backdrop-filter:blur(${f.darkBlur}px)
+   }
+   .server-card-list[data-size-cards][data-card-glass] > [data-server-card].bg-card{
+    -webkit-backdrop-filter:none;backdrop-filter:none;content-visibility:visible
+   }
    ${grid} > [data-server-card].bg-card{
     -webkit-backdrop-filter:none;backdrop-filter:none;content-visibility:visible
    }

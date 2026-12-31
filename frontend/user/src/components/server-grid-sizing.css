@@ -1,8 +1,22 @@
 @media screen {
+	/* Chromium can move a long glass grid ahead of its text tiles on a fast
+	   wheel fling. A fixed paint anchor keeps scroll and raster in step.
+	   It is out of flow and never receives pointer events. */
+	@media (min-width: 768px) and (any-pointer: fine) {
+		.server-card-list[data-size-cards][data-card-glass][data-sync-paint]::after {
+			content: "";
+			position: absolute;
+			inset: 0 auto auto 0;
+			width: 1px;
+			height: 1px;
+			pointer-events: none;
+			background: linear-gradient(transparent, transparent) fixed;
+		}
+	}
 	/* Limit repainting to the changed card, retaining its shadow and focus
 	   outline. Keep every card painted even during fast scrolls. */
 	@supports (overflow-clip-margin: 16px) {
-		.server-card-list[data-size-cards][data-grid-glass] > [data-server-card].bg-card {
+		.server-card-list[data-size-cards]:is([data-grid-glass], [data-card-glass]) > [data-server-card].bg-card {
 			contain: layout paint;
 			overflow-clip-margin: 16px;
 		}

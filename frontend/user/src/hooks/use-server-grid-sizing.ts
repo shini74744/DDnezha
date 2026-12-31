@@ -41,12 +41,41 @@ function trackCompactCards(grid: HTMLElement) {
 	return () => { sizes.disconnect(); children.disconnect(); };
 }
 
+export function supportsGlassTiles() {
+	return typeof window !== "undefined" && typeof ResizeObserver !== "undefined" &&
+		/Chrom(?:e|ium)\//.test(navigator.userAgent) &&
+		window.CSS?.supports?.("backdrop-filter", "blur(1px)");
+}
+
+type GlassBox = { x: number; y: number; width: number; height: number; radius: number };
+
+// Chromium is slow when a single backdrop has a list-length path. Keep the
+// backdrops separate from the text and progress bars so that the content still
+// scrolls in its normal layer. No per-card listeners or scroll measurements.
+function updateGlassTiles(layer: HTMLElement, boxes: GlassBox[]) {
+	while (layer.childElementCount > boxes.length) layer.lastElementChild?.remove();
+	for (const [i, box] of boxes.entries()) {
+		const tile = (layer.children[i] as HTMLElement | undefined) ?? document.createElement("div");
+		const { x, y, width, height, radius } = box;
+		const style = tile.style;
+		style.left = x + "px";
+		style.top = y + "px";
+		style.width = width + "px";
+		style.height = height + "px";
+		style.borderRadius = radius + "px";
+		if (!tile.parentElement) layer.append(tile);
+	}
+}
+
 // Build the rounded cutouts in grid coordinates, never viewport coordinates.
 // Read layout only after a resize or a change in grid membership/order.
 function trackGridGlass(grid: HTMLElement, refresh: { current: (() => void) | undefined }) {
-	if (!window.CSS?.supports?.("clip-path", 'path("M0 0H1V1Z")') ||
-		typeof ResizeObserver === "undefined") return;
+	if (typeof ResizeObserver === "undefined") return;
+	const layer = grid.querySelector<HTMLElement>(":scope > [data-glass-tiles]");
+	if (!layer && !window.CSS?.supports?.("clip-path", 'path("M0 0H1V1Z")')) return;
 	const clear = () => {
+		layer?.replaceChildren();
+		grid.removeAttribute("data-card-glass");
 		grid.removeAttribute("data-grid-glass");
 		grid.style.removeProperty("--server-glass-outline");
 	};
@@ -54,6 +83,7 @@ function trackGridGlass(grid: HTMLElement, refresh: { current: (() => void) | un
 		const origin = grid.getBoundingClientRect();
 		if (!origin.width || !origin.height) return;
 		const paths: string[] = [];
+		const boxes: GlassBox[] = [];
 		const cards = Array.from(grid.children) as HTMLElement[];
 		if (cards[0]?.style.order) cards.sort((a, b) => Number(a.style.order) - Number(b.style.order));
 		for (const card of cards) {
@@ -63,9 +93,19 @@ function trackGridGlass(grid: HTMLElement, refresh: { current: (() => void) | un
 			const x = box.left - origin.left, y = box.top - origin.top;
 			const r = Math.min(parseFloat(getComputedStyle(card).borderTopLeftRadius) || 0,
 				box.width / 2, box.height / 2);
+			if (layer) {
+				boxes.push({ x, y, width: box.width, height: box.height, radius: r });
+				continue;
+			}
 			const w = box.width - 2 * r, h = box.height - 2 * r;
 			const arc = `a${r} ${r} 0 0 1`;
 			paths.push(`M${x + r} ${y}h${w}${arc} ${r} ${r}v${h}${arc} -${r} ${r}h-${w}${arc} -${r} -${r}v-${h}${arc} ${r} -${r}Z`);
+		}
+		if (layer) {
+			if (!boxes.length) return clear();
+			updateGlassTiles(layer, boxes);
+			if (!grid.hasAttribute("data-card-glass")) grid.setAttribute("data-card-glass", "");
+			return;
 		}
 		if (!paths.length) return clear();
 		const outline = `path("${paths.join("")}")`;
@@ -76,7 +116,7 @@ function trackGridGlass(grid: HTMLElement, refresh: { current: (() => void) | un
 	});
 	const observed = new Set<Element>();
 	const observe = (card: Element) => {
-		if (observed.has(card)) return;
+		if (card === layer || observed.has(card)) return;
 		observed.add(card);
 		sizes.observe(card, {box: "border-box"});
 	};
@@ -103,6 +143,45 @@ function trackGridGlass(grid: HTMLElement, refresh: { current: (() => void) | un
 	return () => { refresh.current = undefined; children.disconnect(); sizes.disconnect(); clear(); };
 }
 
+// Chromium can move the glass tiles ahead of the text during a fast fling.
+// Leave ordinary input on the compositor. Keep the paint anchor through
+// reversals and remove it only after scrolling settles.
+export function trackGridPaint(grid: HTMLElement) {
+	let lastY = window.scrollY;
+	let lastTime = 0;
+	let previousFast = false;
+	let release: number | undefined;
+	const clear = () => {
+		window.clearTimeout(release);
+		release = undefined;
+		previousFast = false;
+		grid.removeAttribute("data-sync-paint");
+	};
+	const onScroll = () => {
+		const now = performance.now();
+		const y = window.scrollY;
+		const distance = Math.abs(y - lastY);
+		const elapsed = now - lastTime;
+		lastY = y;
+		lastTime = now;
+		if (release === undefined) {
+			// Account for coalescing on a busy main thread. A large first
+			// displacement may arrive after a long pause.
+			const fast = distance >= Math.max(68, elapsed * 3);
+			const burst = fast && previousFast;
+			previousFast = fast;
+			if (!burst && distance < 640) return;
+			grid.setAttribute("data-sync-paint", "");
+		} else window.clearTimeout(release);
+		release = window.setTimeout(clear, 450);
+	};
+	window.addEventListener("scroll", onScroll, { passive: true });
+	return () => {
+		window.removeEventListener("scroll", onScroll);
+		clear();
+	};
+}
+
 export function useServerGridSizing(enabled: boolean, glass: boolean, ranks?: number[]) {
 	const ref = useRef<HTMLElement>(null);
 	const compact = useSyncExternalStore(watchWidth, isCompact, () => false);
@@ -111,8 +190,12 @@ export function useServerGridSizing(enabled: boolean, glass: boolean, ranks?: nu
 	useLayoutEffect(() => {
 		if (!active || !enabled || !glass || compact || !/Chrom(?:e|ium)\//.test(navigator.userAgent) ||
 			!window.matchMedia?.("(any-pointer: fine)").matches) return;
-		const main = ref.current?.closest("main");
-		if (main) return bindServerGridWheel(main);
+		const grid = ref.current;
+		const main = grid?.closest("main");
+		if (!grid || !main) return;
+		const unbind = bindServerGridWheel(main);
+		const stopPaint = supportsGlassTiles() ? trackGridPaint(grid) : undefined;
+		return () => { stopPaint?.(); unbind(); };
 	}, [active, enabled, glass, compact]);
 	useLayoutEffect(() => {
 		if (enabled && glass && ref.current) return trackGridGlass(ref.current, refresh);

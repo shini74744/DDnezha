@@ -2,16 +2,16 @@ import { useScopedState } from "@/hooks/use-scoped-state";
 import NetworkInterfaceSelect from "./NetworkInterfaceSelect";
 import {HOME_NETWORK_SELECTION, networkInterfaceMetric, networkRate, networkRateHistory, networkHistoricalPoints} from "@/lib/network-interface-rates";
 import OnlineHistoryPanel from "./OnlineHistoryPanel";
-import { metricTimeAxis, metricTimeWindow } from "@/lib/metric-time-window";
+import { metricTimeWindow } from "@/lib/metric-time-window";
 import RealtimeViewMenu from "./RealtimeViewMenu";
-import MetricTimeTick from "@/components/MetricTimeTick";
+import { metricGrid, metricMargin, metricXAxis, percentAxis } from "./metric-chart-parts";
 import ChartDetailButton from "@/components/ChartDetail";
 import { useMetricHistory } from "@/hooks/use-metric-history";
 import { HistoryError } from "./HistoryError";
 import { IsolatedChildren } from "./LocalErrorBoundary";
 import { useLoginUser } from "@/hooks/use-login-user";
 import { useQuery } from "@tanstack/react-query";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { NetworkRateContext } from "@/context/network-rate-context";
 import { useFeature } from "@appearance/site/context";
 import { formatSpeed } from "@appearance/site/widgets";
@@ -19,10 +19,8 @@ import { useTranslation } from "react-i18next";
 import {
 	Area,
 	AreaChart,
-	CartesianGrid,
 	Line,
 	LineChart,
-	XAxis,
 	YAxis,
 } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
@@ -47,20 +45,17 @@ import {
 } from "@/lib/nezha-api";
 import {
 	cn,
-	formatNezhaInfo,
-	formatRelativeTime,
+	formatCardInfo,
 	formatTime,
 } from "@/lib/utils";
 import type {
 	MetricPeriod,
 	NezhaServer,
-	NezhaGPUStat,
 	NezhaWebsocketResponse,
 } from "@/types/nezha-api";
 
 import ChartSkeleton from "./loading/ChartSkeleton";
 import DiskChart from "./ServerDiskChart";
-import GpuMemorySummary from "./GpuMemorySummary";
 import HardwareMetricCard from "./HardwareMetricCard";
 import { ServerDetailChartLoading } from "./loading/ServerDetailLoading";
 import AnimatedCircularProgressBar from "./ui/animated-circular-progress-bar";
@@ -87,7 +82,6 @@ type memChartData = {
 	mem: number;
 	swap: number;
 };
-
 
 type connectChartData = {
 	timeStamp: string;
@@ -308,11 +302,11 @@ export default function ServerDetailChart({
 				isTsdbEnabled={isTsdbEnabled}
 			/>
 			<section className="grid md:grid-cols-2 lg:grid-cols-3 grid-cols-1 gap-3 server-charts"><IsolatedChildren resetKey={server_id + ":" + activePeriod}>
-    {activePeriod==="realtime"?<HardwareMetricCard id={server.id} now={nezhaWsData.now} state={server.state} history={messageHistory}/>:<CpuChart now={nezhaWsData.now} data={server} messageHistory={messageHistory} period={activePeriod}/>}
+    {activePeriod==="realtime"?<HardwareMetricCard id={server.id} now={nezhaWsData.now} state={server.state} history={messageHistory}/>:<CpuChart now={nezhaWsData.now} data={server} period={activePeriod}/>}
     {gpuStats.map((gpu,index)=>{
      const name=gpuDetails[index]?.name || (gpuList.length===gpuStats.length?gpuList[index]:undefined) || "#"+(index+1);
      return activePeriod==="realtime"?<HardwareMetricCard key={gpuDetails[index]?.name??index} id={server.id} now={nezhaWsData.now} state={server.state} index={index} identity={gpuDetails[index]?.name} name={name} history={messageHistory}/>:
-      <GpuChart key={index} index={index} id={server.id} now={nezhaWsData.now} gpuStat={gpu} gpuName={name} gpuMemory={gpuDetails[index]} messageHistory={messageHistory} period={activePeriod}/>;
+      <GpuChart key={index} index={index} id={server.id} now={nezhaWsData.now} gpuStat={gpu} gpuName={name} period={activePeriod}/>;
     })}
 				<MemChart
 					now={nezhaWsData.now}
@@ -355,9 +349,17 @@ function useHistoricalData<T>(
  transformData: (timestamp: number, value: number) => T,
 ) {
  const history = useMetricHistory(serverId, [metricName], period);
- const displayData = (history.series?.[0] ?? []).map(point => transformData(point.ts, point.value));
+ // Keep the same points for live header updates between history fetches.
+ const points = history.series?.[0];
+ const displayData = useMemo(() => (points ?? []).map(point => transformData(point.ts, point.value)), [points, transformData]);
  return { ...history, displayData };
 }
+
+const gpuConfig = {
+	gpu: {
+		label: "GPU",
+	},
+} satisfies ChartConfig;
 
 function GpuChart({
 	now,
@@ -365,8 +367,6 @@ function GpuChart({
 	index,
 	gpuStat,
 	gpuName,
-	gpuMemory,
-	messageHistory,
 	period,
 }: {
 	now: number;
@@ -374,14 +374,8 @@ function GpuChart({
 	index: number;
 	gpuStat: number;
 	gpuName?: string;
-	gpuMemory?: NezhaGPUStat;
-	messageHistory: NezhaWebsocketResponse[];
-	period: ChartPeriod;
+	period: MetricPeriod;
 }) {
-	const [gpuChartData, setGpuChartData] = useState<gpuChartData[]>([]);
-	const hasInitialized = useRef(false);
-	const [historyLoaded, setHistoryLoaded] = useState(false);
-
 	const customBackgroundImage =
 		(window.CustomBackgroundImage as string) !== ""
 			? window.CustomBackgroundImage
@@ -395,71 +389,8 @@ function GpuChart({
 		[],
 	);
 
-	const { displayData: gpuHistoricalData, isLoading, error, retry } =
+	const { displayData, isLoading, error, retry } =
 		useHistoricalData<gpuChartData>(id, "gpu", period, transformGpuData);
-
-	// 初始化历史数据
-	useEffect(() => {
-		if (
-			period === "realtime" &&
-			!hasInitialized.current &&
-			messageHistory.length > 0
-		) {
-			const historyData = messageHistory
-				.map((wsData) => {
-					const server = wsData.servers.find((s) => s.id === id);
-					if (!server) return null;
-					const { gpu } = formatNezhaInfo(wsData.now, server);
-					return {
-						timeStamp: wsData.now.toString(),
-						gpu: gpu[index],
-					};
-				})
-				.filter((item): item is gpuChartData => item !== null)
-				.reverse();
-
-			setGpuChartData(historyData);
-			hasInitialized.current = true;
-			setHistoryLoaded(true);
-		}
-	}, [messageHistory, id, index, period]);
-
-	// Reset when switching to realtime
-	useEffect(() => {
-		if (period === "realtime") {
-			hasInitialized.current = false;
-			setHistoryLoaded(false);
-		}
-	}, [period]);
-
-	useEffect(() => {
-		if (gpuStat && historyLoaded && period === "realtime") {
-			const timestamp = Date.now().toString();
-			setGpuChartData((prevData) => {
-				let newData = [] as gpuChartData[];
-				if (prevData.length === 0) {
-					newData = [
-						{ timeStamp: timestamp, gpu: gpuStat },
-						{ timeStamp: timestamp, gpu: gpuStat },
-					];
-				} else {
-					newData = [...prevData, { timeStamp: timestamp, gpu: gpuStat }];
-					if (newData.length > 30) {
-						newData.shift();
-					}
-				}
-				return newData;
-			});
-		}
-	}, [gpuStat, historyLoaded, period]);
-
-	const chartConfig = {
-		gpu: {
-			label: "GPU",
-		},
-	} satisfies ChartConfig;
-
-	const displayData = period === "realtime" ? gpuChartData : gpuHistoricalData;
 
 	return (
 		<Card
@@ -487,10 +418,8 @@ function GpuChart({
 							/>
 						</section>
 					</div>
-					{/* TSDB stores utilization only, not historical VRAM. */}
-					{period === "realtime" && <GpuMemorySummary memory={gpuMemory} />}
 					<ChartContainer deferMount
-						config={chartConfig}
+						config={gpuConfig}
 						className="mt-auto aspect-auto h-[130px] w-full shrink-0"
 					>
 						{error ? <HistoryError retry={retry} /> : isLoading ? (
@@ -500,31 +429,11 @@ function GpuChart({
 								syncId="serverDetailCharts"
 								accessibilityLayer
 								data={displayData}
-								margin={{
-									top: 12,
-									left: 12,
-									right: 12,
-								}}
+								margin={metricMargin}
 							>
-								<CartesianGrid vertical={false} />
-								<XAxis tick={<MetricTimeTick />}
-									dataKey="timeStamp"
-									tickLine={false}
-									axisLine={false}
-									tickMargin={8}
-									minTickGap={200}
-									interval="preserveStartEnd"
-									tickFormatter={(value) => formatRelativeTime(value)}
-                                {...metricTimeAxis(period,now)}
-								/>
-								<YAxis
-									tickLine={false}
-									axisLine={false}
-									mirror={true}
-									tickMargin={-15}
-									domain={[0, 100]}
-									tickFormatter={(value) => `${value}%`}
-								/>
+								{metricGrid}
+								{metricXAxis(period, now)}
+								{percentAxis}
 								<ChartTooltip
 									isAnimationActive={false}
 									content={
@@ -565,22 +474,22 @@ function GpuChart({
 	);
 }
 
+const cpuConfig = {
+	cpu: {
+		label: "CPU",
+	},
+} satisfies ChartConfig;
+
 function CpuChart({
 	now,
 	data,
-	messageHistory,
 	period,
 }: {
 	now: number;
 	data: NezhaServer;
-	messageHistory: NezhaWebsocketResponse[];
-	period: ChartPeriod;
+	period: MetricPeriod;
 }) {
-	const [cpuChartData, setCpuChartData] = useState<cpuChartData[]>([]);
-	const hasInitialized = useRef(false);
-	const [historyLoaded, setHistoryLoaded] = useState(false);
-
-	const { cpu } = formatNezhaInfo(now, data);
+	const cpu = data.state.cpu || 0;
 
 	const customBackgroundImage =
 		(window.CustomBackgroundImage as string) !== ""
@@ -595,72 +504,8 @@ function CpuChart({
 		[],
 	);
 
-	const { displayData: cpuHistoricalData, isLoading, error, retry } =
+	const { displayData, isLoading, error, retry } =
 		useHistoricalData<cpuChartData>(data.id, "cpu", period, transformCpuData);
-
-	// 初始化历史数据
-	useEffect(() => {
-		if (
-			period === "realtime" &&
-			!hasInitialized.current &&
-			messageHistory.length > 0
-		) {
-			const historyData = messageHistory
-				.map((wsData) => {
-					const server = wsData.servers.find((s) => s.id === data.id);
-					if (!server) return null;
-					const { cpu } = formatNezhaInfo(wsData.now, server);
-					return {
-						timeStamp: wsData.now.toString(),
-						cpu: cpu,
-					};
-				})
-				.filter((item): item is cpuChartData => item !== null)
-				.reverse();
-
-			setCpuChartData(historyData);
-			hasInitialized.current = true;
-			setHistoryLoaded(true);
-		}
-	}, [messageHistory, data.id, period]);
-
-	// Reset when switching to realtime
-	useEffect(() => {
-		if (period === "realtime") {
-			hasInitialized.current = false;
-			setHistoryLoaded(false);
-		}
-	}, [period]);
-
-	// 更新实时数据
-	useEffect(() => {
-		if (data && historyLoaded && period === "realtime") {
-			const timestamp = Date.now().toString();
-			setCpuChartData((prevData) => {
-				let newData = [] as cpuChartData[];
-				if (prevData.length === 0) {
-					newData = [
-						{ timeStamp: timestamp, cpu: cpu },
-						{ timeStamp: timestamp, cpu: cpu },
-					];
-				} else {
-					newData = [...prevData, { timeStamp: timestamp, cpu: cpu }];
-					if (newData.length > 30) {
-						newData.shift();
-					}
-				}
-				return newData;
-			});
-		}
-	}, [data, historyLoaded, cpu, period]);
-
-	const chartConfig = {
-		cpu: {
-			label: "CPU",
-		},
-	} satisfies ChartConfig;
-
-	const displayData = period === "realtime" ? cpuChartData : cpuHistoricalData;
 
 	return (
 		<Card
@@ -686,7 +531,7 @@ function CpuChart({
 						</section>
 					</div>
 					<ChartContainer deferMount
-						config={chartConfig}
+						config={cpuConfig}
 						className="mt-auto aspect-auto h-[130px] w-full shrink-0"
 					>
 						{error ? <HistoryError retry={retry} /> : isLoading ? (
@@ -696,31 +541,11 @@ function CpuChart({
 								syncId="serverDetailCharts"
 								accessibilityLayer
 								data={displayData}
-								margin={{
-									top: 12,
-									left: 12,
-									right: 12,
-								}}
+								margin={metricMargin}
 							>
-								<CartesianGrid vertical={false} />
-								<XAxis tick={<MetricTimeTick />}
-									dataKey="timeStamp"
-									tickLine={false}
-									axisLine={false}
-									tickMargin={8}
-									minTickGap={200}
-									interval="preserveStartEnd"
-									tickFormatter={(value) => formatRelativeTime(value)}
-                                {...metricTimeAxis(period,now)}
-								/>
-								<YAxis
-									tickLine={false}
-									axisLine={false}
-									mirror={true}
-									tickMargin={-15}
-									domain={[0, 100]}
-									tickFormatter={(value) => `${value}%`}
-								/>
+								{metricGrid}
+								{metricXAxis(period, now)}
+								{percentAxis}
 								<ChartTooltip
 									isAnimationActive={false}
 									content={
@@ -761,6 +586,12 @@ function CpuChart({
 	);
 }
 
+const processConfig = {
+	process: {
+		label: "Process",
+	},
+} satisfies ChartConfig;
+
 function ProcessChart({
 	now,
 	data,
@@ -778,7 +609,7 @@ function ProcessChart({
 			? window.CustomBackgroundImage
 			: undefined;
 
-	const { process } = formatNezhaInfo(now, data);
+	const process = data.state.process_count || 0;
 
 	const transformProcessData = useMemo(
 		() => (timestamp: number, value: number) => ({
@@ -795,12 +626,6 @@ function ProcessChart({
 			period,
 			transformProcessData,
 		);
-
-	const chartConfig = {
-		process: {
-			label: "Process",
-		},
-	} satisfies ChartConfig;
 
 	const displayData =
 		period === "realtime" ? realtimePoints ?? [] : processHistoricalData;
@@ -822,7 +647,7 @@ function ProcessChart({
 						</section>
 					</div>
 					<ChartContainer deferMount
-						config={chartConfig}
+						config={processConfig}
 						className="mt-auto aspect-auto h-[130px] w-full shrink-0"
 					>
 						{error ? <HistoryError retry={retry} /> : isLoading ? (
@@ -832,23 +657,10 @@ function ProcessChart({
 								syncId="serverDetailCharts"
 								accessibilityLayer
 								data={displayData}
-								margin={{
-									top: 12,
-									left: 12,
-									right: 12,
-								}}
+								margin={metricMargin}
 							>
-								<CartesianGrid vertical={false} />
-								<XAxis tick={<MetricTimeTick />}
-									dataKey="timeStamp"
-									tickLine={false}
-									axisLine={false}
-									tickMargin={8}
-									minTickGap={200}
-									interval="preserveStartEnd"
-									tickFormatter={(value) => formatRelativeTime(value)}
-                                {...metricTimeAxis(period,now)}
-								/>
+								{metricGrid}
+								{metricXAxis(period, now)}
 								<YAxis
 									tickLine={false}
 									axisLine={false}
@@ -897,6 +709,15 @@ function ProcessChart({
 	);
 }
 
+const memConfig = {
+	mem: {
+		label: "Mem",
+	},
+	swap: {
+		label: "Swap",
+	},
+} satisfies ChartConfig;
+
 function MemChart({
 	now,
 	data,
@@ -914,21 +735,20 @@ function MemChart({
 			? window.CustomBackgroundImage
 			: undefined;
 
-	const { mem, swap } = formatNezhaInfo(now, data);
-
+	const { mem_total: memTotal, swap_total: swapTotal } = data.host;
+	const { mem } = formatCardInfo(now, data);
+	const swap = (data.state.swap_used / swapTotal) * 100 || 0;
 	const history = useMetricHistory(data.id, ["memory", "swap"], period);
- const swapMap = new Map((history.series?.[1] ?? []).map(point => [point.ts, data.host.swap_total > 0 ? point.value / data.host.swap_total * 100 : 0]));
- const memHistoricalData: memChartData[] = (history.series?.[0] ?? []).map(point => ({timeStamp: String(point.ts), mem: data.host.mem_total > 0 ? point.value / data.host.mem_total * 100 : 0, swap: swapMap.get(point.ts) ?? 0}));
-
-
-	const chartConfig = {
-		mem: {
-			label: "Mem",
-		},
-		swap: {
-			label: "Swap",
-		},
-	} satisfies ChartConfig;
+	const memHistoricalData = useMemo<memChartData[]>(() => {
+		if (!history.series) return [];
+		const byTime = new Map((history.series[1] ?? []).map(point =>
+			[point.ts, swapTotal > 0 ? point.value / swapTotal * 100 : 0]));
+		return (history.series[0] ?? []).map(point => ({
+			timeStamp: String(point.ts),
+			mem: memTotal > 0 ? point.value / memTotal * 100 : 0,
+			swap: byTime.get(point.ts) ?? 0,
+		}));
+	}, [history.series, memTotal, swapTotal]);
 
 	const displayData = period === "realtime" ? realtimePoints ?? [] : memHistoricalData;
 	const isMemLoading = history.isLoading;
@@ -992,7 +812,7 @@ function MemChart({
 						</section>
 					</div>
 					<ChartContainer deferMount
-						config={chartConfig}
+						config={memConfig}
 						className="mt-auto aspect-auto h-[130px] w-full shrink-0"
 					>
 						{history.error ? <HistoryError retry={history.retry} /> : isMemLoading ? (
@@ -1002,31 +822,11 @@ function MemChart({
 								syncId="serverDetailCharts"
 								accessibilityLayer
 								data={displayData}
-								margin={{
-									top: 12,
-									left: 12,
-									right: 12,
-								}}
+								margin={metricMargin}
 							>
-								<CartesianGrid vertical={false} />
-								<XAxis tick={<MetricTimeTick />}
-									dataKey="timeStamp"
-									tickLine={false}
-									axisLine={false}
-									tickMargin={8}
-									minTickGap={200}
-									interval="preserveStartEnd"
-									tickFormatter={(value) => formatRelativeTime(value)}
-                                {...metricTimeAxis(period,now)}
-								/>
-								<YAxis
-									tickLine={false}
-									axisLine={false}
-									mirror={true}
-									tickMargin={-15}
-									domain={[0, 100]}
-									tickFormatter={(value) => `${value}%`}
-								/>
+								{metricGrid}
+								{metricXAxis(period, now)}
+								{percentAxis}
 								<ChartTooltip
 									isAnimationActive={false}
 									content={
@@ -1083,6 +883,15 @@ function MemChart({
 	);
 }
 
+const networkConfig = {
+	upload: {
+		label: "Upload",
+	},
+	download: {
+		label: "Download",
+	},
+} satisfies ChartConfig;
+
 function NetworkChart({
 	now,
 	data,
@@ -1109,10 +918,13 @@ function NetworkChart({
  const metrics=(selectedNames.length?selectedNames:[""]).flatMap(name=>[networkInterfaceMetric(name,"out"),networkInterfaceMetric(name,"in")]);
  const history=useMetricHistory(data.id,metrics,period);
  const rates=networkRate(data,scope);
- const {up,down}=formatNezhaInfo(now,data);
- const displayData=period==="realtime"
-  ?networkRateHistory(messageHistory,data,now,scope)
-  :networkHistoricalPoints(history.series,period==="7d"?1800000:period==="30d"?7200000:30000);
+ const { up, down } = formatCardInfo(now, data);
+ const historicalRates = useMemo(() => period === "realtime" ? [] :
+  networkHistoricalPoints(history.series, period === "7d" ? 1800000 : period === "30d" ? 7200000 : 30000),
+  [history.series, period]);
+ const displayData = period === "realtime"
+  ? networkRateHistory(messageHistory, data, now, scope)
+  : historicalRates;
  const isNetworkLoading=history.isLoading;
  const selection=isAdmin&&(names.length>0||!!selected)?{
   value:selected,names,homeNames:defaults,pending:history.isLoading,
@@ -1126,17 +938,14 @@ function NetworkChart({
   return speed>=1024?(speed/1024).toFixed(2)+"G/s":speed>=1?speed.toFixed(2)+"M/s":(speed*1024).toFixed(2)+"K/s";
  };
  const customBackgroundImage=(window.CustomBackgroundImage as string)!==""?window.CustomBackgroundImage:undefined;
- const values=displayData.flatMap(p=>[p.upload,p.download]).filter((v):v is number=>v!==null&&Number.isFinite(v));
- const maxDownload=Math.max(1,Math.ceil(Math.max(0,...values)));
-
-	const chartConfig = {
-		upload: {
-			label: "Upload",
-		},
-		download: {
-			label: "Download",
-		},
-	} satisfies ChartConfig;
+	const maxDownload = useMemo(() => {
+		let peak = 1;
+		for (const { upload, download } of displayData) {
+			if (upload !== null && Number.isFinite(upload)) peak = Math.max(peak, upload);
+			if (download !== null && Number.isFinite(download)) peak = Math.max(peak, download);
+		}
+		return Math.ceil(peak);
+	}, [displayData]);
 
 	return (
 		<Card
@@ -1174,7 +983,7 @@ function NetworkChart({
  {selection&&<NetworkInterfaceSelect selection={selection}/>}
 					</div>
 					<ChartContainer deferMount
-						config={chartConfig}
+						config={networkConfig}
 						className="mt-auto aspect-auto h-[130px] w-full shrink-0"
 					>
 						{history.error ? <HistoryError retry={history.retry} /> : isNetworkLoading ? (
@@ -1184,23 +993,10 @@ function NetworkChart({
 								syncId="serverDetailCharts"
 								accessibilityLayer
 								data={displayData}
-								margin={{
-									top: 12,
-									left: 12,
-									right: 12,
-								}}
+								margin={metricMargin}
 							>
-								<CartesianGrid vertical={false} />
-								<XAxis tick={<MetricTimeTick />}
-									dataKey="timeStamp"
-									tickLine={false}
-									axisLine={false}
-									tickMargin={8}
-									minTickGap={200}
-									interval="preserveStartEnd"
-									tickFormatter={(value) => formatRelativeTime(value)}
-                                {...metricTimeAxis(period,now)}
-								/>
+								{metricGrid}
+								{metricXAxis(period, now)}
 								<YAxis
 									tickLine={false}
 									axisLine={false}
@@ -1270,6 +1066,15 @@ function NetworkChart({
 	);
 }
 
+const connectConfig = {
+	tcp: {
+		label: "TCP",
+	},
+	udp: {
+		label: "UDP",
+	},
+} satisfies ChartConfig;
+
 function ConnectChart({
 	now,
 	data,
@@ -1286,21 +1091,19 @@ function ConnectChart({
 			? window.CustomBackgroundImage
 			: undefined;
 
-	const { tcp, udp } = formatNezhaInfo(now, data);
+	const tcp = data.state.tcp_conn_count || 0;
+	const udp = data.state.udp_conn_count || 0;
 
 	const history = useMetricHistory(data.id, ["tcp_conn", "udp_conn"], period);
- const udpMap = new Map((history.series?.[1] ?? []).map(point => [point.ts, point.value]));
- const connectHistoricalData: connectChartData[] = (history.series?.[0] ?? []).map(point => ({timeStamp: String(point.ts), tcp: point.value, udp: udpMap.get(point.ts) ?? 0}));
-
-
-	const chartConfig = {
-		tcp: {
-			label: "TCP",
-		},
-		udp: {
-			label: "UDP",
-		},
-	} satisfies ChartConfig;
+	const connectHistoricalData = useMemo<connectChartData[]>(() => {
+		if (!history.series) return [];
+		const udpByTime = new Map((history.series[1] ?? []).map(point => [point.ts, point.value]));
+		return (history.series[0] ?? []).map(point => ({
+			timeStamp: String(point.ts),
+			tcp: point.value,
+			udp: udpByTime.get(point.ts) ?? 0,
+		}));
+	}, [history.series]);
 
 	const displayData =
 		period === "realtime" ? realtimePoints ?? [] : connectHistoricalData;
@@ -1333,7 +1136,7 @@ function ConnectChart({
 						</section>
 					</div>
 					<ChartContainer deferMount
-						config={chartConfig}
+						config={connectConfig}
 						className="mt-auto aspect-auto h-[130px] w-full shrink-0"
 					>
 						{history.error ? <HistoryError retry={history.retry} /> : isConnectLoading ? (
@@ -1343,23 +1146,10 @@ function ConnectChart({
 								syncId="serverDetailCharts"
 								accessibilityLayer
 								data={displayData}
-								margin={{
-									top: 12,
-									left: 12,
-									right: 12,
-								}}
+								margin={metricMargin}
 							>
-								<CartesianGrid vertical={false} />
-								<XAxis tick={<MetricTimeTick />}
-									dataKey="timeStamp"
-									tickLine={false}
-									axisLine={false}
-									tickMargin={8}
-									minTickGap={200}
-									interval="preserveStartEnd"
-									tickFormatter={(value) => formatRelativeTime(value)}
-                                {...metricTimeAxis(period,now)}
-								/>
+								{metricGrid}
+								{metricXAxis(period, now)}
 								<YAxis
 									tickLine={false}
 									axisLine={false}

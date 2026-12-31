@@ -1,9 +1,9 @@
-import MetricTimeTick from "@/components/MetricTimeTick";
+import { metricGrid, metricMargin, realtimeAxis, recordedAxis } from "./metric-chart-parts";
 import ChartDetailButton from "@/components/ChartDetail";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, YAxis } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
 import {
 	ChartContainer,
@@ -11,7 +11,7 @@ import {
 	ChartTooltipContent,
 } from "@/components/ui/chart";
 import GpuMemorySummary from "@/components/GpuMemorySummary";
-import { cn, formatRelativeTime, formatTime } from "@/lib/utils";
+import { cn, formatTime } from "@/lib/utils";
 import { formatBytes } from "@/lib/format";
 import { snapshotInterval } from "@/lib/snapshot-interval";
 import {
@@ -78,14 +78,26 @@ export default function HardwareMetricCard({
 	const title = scope + " " + label(mode);
 	const v = hardwareValue(state, mode, index, identity);
 	const percent = ["usage", "memory", "shared"].includes(mode);
-	const format = (value: number) =>
+	const format = useMemo(() => (value: number) =>
 		mode === "temperature"
 			? value.toFixed(1) + " °C"
 			: mode === "frequency"
 				? value >= 1000
 					? (value / 1000).toFixed(2) + " GHz"
 					: value.toFixed(0) + " MHz"
-				: value.toFixed(1) + "%";
+				: value.toFixed(1) + "%", [mode]);
+	const valueAxis = useMemo(() => (
+		<YAxis
+			tickLine={false}
+			axisLine={false}
+			mirror
+			tickMargin={-15}
+			domain={percent ? [0, 100] : [0, "auto"]}
+			tickFormatter={(value) =>
+				format(Number(value)).replace(/\s/g, "")
+			}
+		/>
+	), [format, percent]);
 	const gpu =
 		index === undefined ? undefined : sampleGPU(state, index, identity);
 	const pair =
@@ -211,30 +223,11 @@ export default function HardwareMetricCard({
 						accessibilityLayer
 						data={points}
 						syncId={recorded ? "offlineDetailCharts" : "serverDetailCharts"}
-						margin={{ top: 12, left: 12, right: 12 }}
+						margin={metricMargin}
 					>
-						<CartesianGrid vertical={false} />
-						<XAxis tick={<MetricTimeTick />}
-							dataKey="timeStamp"
-							tickLine={false}
-							axisLine={false}
-							tickMargin={8}
-							minTickGap={200}
-							interval="preserveStartEnd"
-							tickFormatter={(value) =>
-								recorded ? formatTime(Number(value)) : formatRelativeTime(value)
-							}
-						/>
-						<YAxis
-							tickLine={false}
-							axisLine={false}
-							mirror
-							tickMargin={-15}
-							domain={percent ? [0, 100] : [0, "auto"]}
-							tickFormatter={(value) =>
-								format(Number(value)).replace(/\s/g, "")
-							}
-						/>
+						{metricGrid}
+						{recorded ? recordedAxis : realtimeAxis}
+						{valueAxis}
 						<ChartTooltip
 							isAnimationActive={false}
 							content={
