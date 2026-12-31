@@ -4,6 +4,7 @@ const elements = new Set<HTMLElement>();
 const pending = new Set<HTMLElement>();
 const visible = new Set<HTMLElement>();
 let frame = 0;
+let afterLayout: ResizeObserver | undefined;
 let scrollTimer = 0;
 let visibilityObserver: IntersectionObserver | undefined;
 let resizeObserver: ResizeObserver | undefined;
@@ -204,6 +205,13 @@ function paintElement(element: HTMLElement) {
 		painted.set(element, { image, key });
 	};
 }
+// An animation frame starts before layout. Reading badge bounds there
+// can force a whole-grid layout on the same frame as a metrics update.
+// Request one post-layout callback for the queue, not one per badge.
+function paintFrame() {
+	if (afterLayout && pending.size) afterLayout.observe(document.documentElement);
+	else flush();
+}
 function flush() {
 	frame = 0;
 	// Badges have selectable DOM text (or their previous canvas) while queued.
@@ -227,7 +235,7 @@ function flush() {
 		}
 		delete element.dataset.badgePainted;
 	}
-	if (pending.size && !frame) frame = requestAnimationFrame(flush);
+	if (pending.size && !frame) frame = requestAnimationFrame(paintFrame);
 }
 function schedule(element?: HTMLElement) {
 	const targets = visibilityObserver ? visible : elements;
@@ -235,7 +243,7 @@ function schedule(element?: HTMLElement) {
 		if (!targets.has(element)) return;
 		pending.add(element);
 	} else for (const item of targets) pending.add(item);
-	if (!frame && pending.size) frame = requestAnimationFrame(flush);
+	if (!frame && pending.size) frame = requestAnimationFrame(paintFrame);
 }
 export const refreshBadgeText = (element: HTMLElement) => schedule(element);
 const refresh = () => {
@@ -247,6 +255,7 @@ const onScroll = () => {
 	window.clearTimeout(scrollTimer);
 	scrollTimer = window.setTimeout(() => schedule(), 120);
 };
+const onScrollEnd = () => schedule();
 function connect() {
 	if (typeof IntersectionObserver !== "undefined")
 		visibilityObserver = new IntersectionObserver((entries) => {
@@ -262,7 +271,14 @@ function connect() {
 				}
 			}
 		});
-	if (typeof ResizeObserver !== "undefined")
+	if (typeof ResizeObserver !== "undefined") {
+		// Retain the original frame scheduling on compact and touch screens.
+		if (!window.matchMedia?.("(max-width: 767px), (pointer: coarse)")?.matches) {
+			afterLayout = new ResizeObserver(() => {
+				afterLayout?.disconnect();
+				flush();
+			});
+		}
 		resizeObserver = new ResizeObserver((entries) => {
 			for (const entry of entries) {
 				const target = entry.target as HTMLElement;
@@ -272,6 +288,7 @@ function connect() {
 				if (element && elements.has(element)) schedule(element);
 			}
 		});
+	}
 	mutationObserver = new MutationObserver(refresh);
 	mutationObserver.observe(document.head, {
 		childList: true,
@@ -288,7 +305,8 @@ function connect() {
 			attributeFilter: ["class", "style"],
 		});
 	window.addEventListener("resize", refresh);
-	window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+	if (afterLayout && "onscrollend" in document) window.addEventListener("scrollend", onScrollEnd, true);
+	else window.addEventListener("scroll", onScroll, { passive: true, capture: true });
 	document.fonts?.addEventListener("loadingdone", refresh);
 	document.fonts?.addEventListener("loadingerror", refresh);
 	if (document.fonts?.status === "loading") void document.fonts.ready.then(refresh);
@@ -311,10 +329,13 @@ export function observeBadgeText(element: HTMLElement): () => void {
 			visibilityObserver?.disconnect();
 			visibilityObserver = undefined;
 			window.clearTimeout(scrollTimer);
+			afterLayout?.disconnect();
+			afterLayout = undefined;
 			resizeObserver?.disconnect();
 			mutationObserver?.disconnect();
 			window.removeEventListener("resize", refresh);
 			window.removeEventListener("scroll", onScroll, true);
+			window.removeEventListener("scrollend", onScrollEnd, true);
 			document.fonts?.removeEventListener("loadingdone", refresh);
 			document.fonts?.removeEventListener("loadingerror", refresh);
 			cancelAnimationFrame(frame);

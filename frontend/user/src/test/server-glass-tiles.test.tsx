@@ -97,13 +97,58 @@ it("only syncs rapid jumps and keeps paint stable through reversals until idle",
 		scroll(300, 110);
 		scroll(400, 10);
 		expect(armed()).toBe(true);
-		vi.advanceTimersByTime(450);
+		vi.advanceTimersByTime(100);
+		expect(armed()).toBe(true);
+		vi.advanceTimersByTime(500);
 		expect(armed()).toBe(false);
 		scroll(900, 810);
+		expect(armed()).toBe(false);
+		scroll(80, 70);
 		expect(armed()).toBe(true);
 		stop();
 		scroll(25, 0);
 		expect(armed()).toBe(false);
+	} finally {
+		stop();
+		vi.useRealTimers();
+	}
+});
+
+it("arms on fast wheel input before scroll, ignoring zoom, menus and coalesced slow ticks", () => {
+	vi.useFakeTimers();
+	const grid = document.createElement("section");
+	const card = document.createElement("article");
+	grid.append(card);
+	vi.stubGlobal("devicePixelRatio", 1);
+	const stop = trackGridPaint(grid);
+	const wheel = (timeStamp: number, deltaY: number, options: WheelEventInit = {}) => {
+		const event = new WheelEvent("wheel", { bubbles: true, deltaY, ...options });
+		Object.defineProperty(event, "timeStamp", { value: timeStamp });
+		card.dispatchEvent(event);
+		expect(event.defaultPrevented).toBe(false);
+	};
+	const armed = () => grid.hasAttribute("data-sync-paint");
+	try {
+		wheel(1, 60);
+		wheel(145, 190);
+		wheel(180, 600, { ctrlKey: true });
+		card.setAttribute("role", "listbox");
+		wheel(300, 750);
+		card.removeAttribute("role");
+		expect(armed()).toBe(false);
+		wheel(520, -76);
+		wheel(541, -183);
+		expect(armed()).toBe(true);
+		vi.advanceTimersByTime(850);
+		wheel(1391, 780);
+		vi.advanceTimersByTime(600);
+		expect(armed()).toBe(true);
+		vi.advanceTimersByTime(601);
+		expect(armed()).toBe(false);
+		stop();
+		wheel(3000, -1000);
+		expect(armed()).toBe(false);
+		expect(vi.getTimerCount()).toBe(0);
 	} finally {
 		stop();
 		vi.useRealTimers();

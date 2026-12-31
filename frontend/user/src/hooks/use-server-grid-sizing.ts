@@ -143,12 +143,12 @@ function trackGridGlass(grid: HTMLElement, refresh: { current: (() => void) | un
 	return () => { refresh.current = undefined; children.disconnect(); sizes.disconnect(); clear(); };
 }
 
-// Chromium can move the glass tiles ahead of the text during a fast fling.
-// Leave ordinary input on the compositor. Keep the paint anchor through
-// reversals and remove it only after scrolling settles.
-export function trackGridPaint(grid: HTMLElement) {
+// Wheel packets may be merged while the main thread is busy. Use input
+// timestamps to recognise a burst before the next scroll event. Keep the
+// anchor across short pauses on reversal, not throughout a slow scroll.
+export function trackGridPaint(grid: HTMLElement, main: HTMLElement = grid) {
 	let lastY = window.scrollY;
-	let lastTime = 0;
+	let lastTime = performance.now();
 	let previousFast = false;
 	let release: number | undefined;
 	const clear = () => {
@@ -157,6 +157,11 @@ export function trackGridPaint(grid: HTMLElement) {
 		previousFast = false;
 		grid.removeAttribute("data-sync-paint");
 	};
+	const arm = () => {
+		if (release === undefined) grid.setAttribute("data-sync-paint", "");
+		else window.clearTimeout(release);
+		release = window.setTimeout(clear, 1200);
+	};
 	const onScroll = () => {
 		const now = performance.now();
 		const y = window.scrollY;
@@ -164,19 +169,16 @@ export function trackGridPaint(grid: HTMLElement) {
 		const elapsed = now - lastTime;
 		lastY = y;
 		lastTime = now;
-		if (release === undefined) {
-			// Account for coalescing on a busy main thread. A large first
-			// displacement may arrive after a long pause.
-			const fast = distance >= Math.max(68, elapsed * 3);
-			const burst = fast && previousFast;
-			previousFast = fast;
-			if (!burst && distance < 640) return;
-			grid.setAttribute("data-sync-paint", "");
-		} else window.clearTimeout(release);
-		release = window.setTimeout(clear, 450);
+		// A slow scroll can still travel a long distance in a single
+		// notification. Never arm on distance alone.
+		const fast = distance >= Math.max(68, elapsed * 3);
+		if (fast && (previousFast || distance >= 640 || release !== undefined)) arm();
+		previousFast = fast;
 	};
+	const unbind = bindServerGridWheel(main, arm);
 	window.addEventListener("scroll", onScroll, { passive: true });
 	return () => {
+		unbind();
 		window.removeEventListener("scroll", onScroll);
 		clear();
 	};
@@ -193,9 +195,7 @@ export function useServerGridSizing(enabled: boolean, glass: boolean, ranks?: nu
 		const grid = ref.current;
 		const main = grid?.closest("main");
 		if (!grid || !main) return;
-		const unbind = bindServerGridWheel(main);
-		const stopPaint = supportsGlassTiles() ? trackGridPaint(grid) : undefined;
-		return () => { stopPaint?.(); unbind(); };
+		return supportsGlassTiles() ? trackGridPaint(grid, main) : bindServerGridWheel(main);
 	}, [active, enabled, glass, compact]);
 	useLayoutEffect(() => {
 		if (enabled && glass && ref.current) return trackGridGlass(ref.current, refresh);

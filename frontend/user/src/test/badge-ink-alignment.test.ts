@@ -71,3 +71,41 @@ describe("visible text body independent from icon and line metrics", () => {
 		remove.mockRestore();
 	});
 });
+
+it.each([false, true])("uses the original frame on touch screens and post-layout reads on desktop (touch %s)", (touch) => {
+	const callbacks: ResizeObserverCallback[] = [];
+	let release = 0;
+	vi.useFakeTimers();
+	vi.stubGlobal("IntersectionObserver", undefined);
+	const OriginalObserver = window.ResizeObserver;
+	const media = vi.spyOn(window, "matchMedia").mockReturnValue({ matches: touch } as MediaQueryList);
+	window.ResizeObserver = class {
+		constructor(callback: ResizeObserverCallback) { callbacks.push(callback); }
+		observe() {}
+		unobserve() {}
+		disconnect() { release++; }
+	};
+	const box = document.createElement("div");
+	const text = document.createElement("span");
+	text.innerHTML = '1 Gbps<canvas data-badge-paint></canvas>';
+	box.append(text);
+	document.body.append(box);
+	const read = vi.spyOn(text, "getBoundingClientRect");
+	const stop = observeBadgeText(text);
+	try {
+		vi.advanceTimersToNextFrame();
+		if (!touch) {
+			expect(read).not.toHaveBeenCalled();
+			callbacks[0]([], {} as ResizeObserver);
+		}
+		expect(read).toHaveBeenCalledTimes(1);
+	} finally {
+		stop();
+		box.remove();
+		window.ResizeObserver = OriginalObserver;
+		media.mockRestore();
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	}
+	expect(release).toBeGreaterThanOrEqual(touch ? 1 : 2);
+});

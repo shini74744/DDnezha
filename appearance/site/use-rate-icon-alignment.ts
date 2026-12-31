@@ -30,15 +30,23 @@ function alignIcon(label: HTMLSpanElement) {
 
 export function useRateIconAlignment(value: unknown) {
 	const ref = useRef<HTMLSpanElement>(null);
-	useLayoutEffect(() => {
-		if (ref.current) alignIcon(ref.current);
-	}, [value]);
+	const requestAlignment = useRef<(() => void) | undefined>(undefined);
 	useLayoutEffect(() => {
 		const label = ref.current;
 		if (!label || !window.ResizeObserver || !window.CanvasRenderingContext2D) return;
-		const refresh = () => alignIcon(label);
-		const resize = new ResizeObserver(refresh);
-		resize.observe(label);
+		// Read geometry after the browser's regular layout, before paint.
+		// Equal-width digit changes can still change ink bounds. Re-observe
+		// the label to schedule a measurement even when its size is stable.
+		const resize = new ResizeObserver(() => alignIcon(label));
+		// Touch scrolling is more stable with the original commit-time read.
+		const immediate = window.matchMedia?.("(max-width: 767px), (pointer: coarse)")?.matches;
+		if (immediate) resize.observe(label);
+		const refresh = () => {
+			if (immediate) return alignIcon(label);
+			resize.unobserve(label);
+			resize.observe(label);
+		};
+		requestAlignment.current = refresh;
 		if (label.previousElementSibling) resize.observe(label.previousElementSibling);
 		// Cached font switches can have identical advances, so size alone is insufficient.
 		const theme = new MutationObserver(refresh);
@@ -51,6 +59,7 @@ export function useRateIconAlignment(value: unknown) {
 		document.fonts?.addEventListener("loadingdone", refresh);
 		window.addEventListener("resize", refresh);
 		return () => {
+			requestAlignment.current = undefined;
 			resize.disconnect();
 			theme.disconnect();
 			document.head.removeEventListener("load", refresh, true);
@@ -58,5 +67,9 @@ export function useRateIconAlignment(value: unknown) {
 			window.removeEventListener("resize", refresh);
 		};
 	}, []);
+	useLayoutEffect(() => {
+		if (requestAlignment.current) requestAlignment.current();
+		else if (ref.current) alignIcon(ref.current);
+	}, [value]);
 	return ref;
 }

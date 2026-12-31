@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { defaults } from "@appearance/site/config";
 import { AppearanceProvider } from "@appearance/site/context";
@@ -19,4 +19,31 @@ describe("overview speed alignment", () => {
     }
     expect(view.container.querySelectorAll("[data-native-speed]")).toHaveLength(enabled ? 2 : 0);
   });
+});
+
+it("schedules a fresh measurement for digits with equal widths without reading layout on commit", () => {
+  const observe = vi.fn(), unobserve = vi.fn(), disconnect = vi.fn();
+  const OriginalObserver = window.ResizeObserver;
+  window.ResizeObserver = class { observe = observe; unobserve = unobserve; disconnect = disconnect; };
+  vi.stubGlobal("CanvasRenderingContext2D", class {});
+  const config = JSON.stringify(defaults());
+  const speed = (bytes: number) => <AppearanceProvider raw={config}>
+    <NativeSpeed direction="up" overview icon={<svg />} bytes={bytes} />
+  </AppearanceProvider>;
+  try {
+    const view = render(speed(1048576));
+    const value = view.container.querySelector(".nz-rate-value")!;
+    const read = vi.spyOn(value, "getBoundingClientRect");
+    observe.mockClear();
+    unobserve.mockClear();
+    view.rerender(speed(1179648));
+    expect(read).not.toHaveBeenCalled();
+    expect(unobserve).toHaveBeenCalledWith(value);
+    expect(observe).toHaveBeenCalledWith(value);
+    view.unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally {
+    window.ResizeObserver = OriginalObserver;
+    vi.unstubAllGlobals();
+  }
 });
