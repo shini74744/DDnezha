@@ -98,7 +98,9 @@ func requireProcessAndGroupGone(t *testing.T, pid, processGroupID int) {
 func TestAgent_StopProcessPreservesConfig(t *testing.T) {
 	// Given
 	dashboardInstance := startTestDashboard(t, false)
-	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{UUID: "00000000-0000-0000-0000-000000000089"})
+	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{})
+	originalUUID := agentInstance.UUID()
+	require.NotEmpty(t, originalUUID)
 	require.NoError(t, waitForAgentReady(t, agentInstance, dashboardInstance))
 	configBefore, err := os.ReadFile(agentInstance.ConfigPath())
 	require.NoError(t, err)
@@ -114,14 +116,16 @@ func TestAgent_StopProcessPreservesConfig(t *testing.T) {
 	configAfter, readErr := os.ReadFile(agentInstance.ConfigPath())
 	require.NoError(t, readErr)
 	require.Equal(t, configBefore, configAfter)
-	require.Equal(t, "00000000-0000-0000-0000-000000000089", agentInstance.UUID())
+	require.Equal(t, originalUUID, agentInstance.UUID())
 	require.NotZero(t, pidBefore)
 }
 
 func TestAgent_RestartProcessPreservesConfigBytesAndUUID(t *testing.T) {
 	// Given
 	dashboardInstance := startTestDashboard(t, false)
-	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{UUID: "00000000-0000-0000-0000-000000000090"})
+	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{})
+	originalUUID := agentInstance.UUID()
+	require.NotEmpty(t, originalUUID)
 	require.NoError(t, waitForAgentReady(t, agentInstance, dashboardInstance))
 	configBefore, err := os.ReadFile(agentInstance.ConfigPath())
 	require.NoError(t, err)
@@ -138,5 +142,5 @@ func TestAgent_RestartProcessPreservesConfigBytesAndUUID(t *testing.T) {
 	configAfter, readErr := os.ReadFile(agentInstance.ConfigPath())
 	require.NoError(t, readErr)
 	require.Equal(t, configBefore, configAfter)
-	require.Equal(t, "00000000-0000-0000-0000-000000000090", agentInstance.UUID())
+	require.Equal(t, originalUUID, agentInstance.UUID())
 }

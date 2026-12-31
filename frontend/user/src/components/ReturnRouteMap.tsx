@@ -23,7 +23,7 @@ export default function ReturnRouteMap({ result }: { result: ReturnResult }) {
 	const [{ width, height }, setSize] = useState({ width: 760, height: 380 });
 	useEffect(() => {
 		const element = canvas.current;
-		if (!element) return;
+		if (!element || !hops.length) return;
 		const update = () => {
 			const box = element.getBoundingClientRect();
 			if (box.width && box.height)
@@ -101,7 +101,7 @@ export default function ReturnRouteMap({ result }: { result: ReturnResult }) {
 			)}
 			{data.points.length ? (
 				<>
-					<div
+					<section
 						className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground"
 						aria-label="地图连线图例"
 					>
@@ -116,7 +116,7 @@ export default function ReturnRouteMap({ result }: { result: ReturnResult }) {
 							/>
 							中间信息不完整
 						</span>
-					</div>
+					</section>
 					<div
 						ref={canvas}
 						className="relative isolate h-[230px] overflow-hidden rounded-xl border bg-muted/35 sm:h-[320px]"
@@ -195,7 +195,7 @@ export default function ReturnRouteMap({ result }: { result: ReturnResult }) {
 							</button>
 						))}
 					</div>
-					<div
+					<section
 						className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:thin]"
 						aria-label="选择路由定位"
 					>
@@ -215,7 +215,7 @@ export default function ReturnRouteMap({ result }: { result: ReturnResult }) {
 								第 {p.hops.map((h) => h.ttl).join("、")} 跳
 							</button>
 						))}
-					</div>
+					</section>
 					{selected && (
 						<div
 							className="space-y-2 rounded-xl border bg-background/40 p-3 text-xs"

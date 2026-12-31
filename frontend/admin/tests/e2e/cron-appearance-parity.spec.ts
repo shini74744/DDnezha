@@ -51,7 +51,7 @@ for (const dark of [false, true]) for (const enabled of [false, true]) for (cons
         await expect(page.locator(".cron-empty")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
         expect(await page.locator(".cron-empty").evaluate(e => e.getBoundingClientRect().height)).toBeLessThan(245)
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-        await page.screenshot({ path: "/tmp/ddnezha-build/qa-ui-20261005/task-empty-" + [dark, enabled, width].join("-") + ".png" })
+        await page.screenshot({ path: test.info().outputPath() + "/task-empty-" + [dark, enabled, width].join("-") + ".png" })
         await page.getByRole("button", { name: "新建任务", exact: true }).click()
         const dialog = page.getByRole("dialog")
         await expect(dialog).toBeVisible()
@@ -66,7 +66,7 @@ for (const dark of [false, true]) for (const enabled of [false, true]) for (cons
         await expect(dialog).toHaveCSS("background-color", expectedBackground)
         await expect(dialog.getByRole("button", { name: "保存任务" })).toBeInViewport()
         expect(await dialog.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
-        await page.screenshot({ path: "/tmp/ddnezha-build/qa-ui-20261005/task-dialog-" + [dark, enabled, width].join("-") + ".png" })
+        await page.screenshot({ path: test.info().outputPath() + "/task-dialog-" + [dark, enabled, width].join("-") + ".png" })
         await dialog.getByRole("button", { name: "取消", exact: true }).click()
         populated = true
         await page.getByRole("button", { name: "刷新", exact: true }).click()
@@ -80,7 +80,7 @@ for (const dark of [false, true]) for (const enabled of [false, true]) for (cons
             probe.remove()
             return same
         })).toBe(true)
-        await page.screenshot({ path: "/tmp/ddnezha-build/qa-ui-20261005/task-card-" + [dark, enabled, width].join("-") + ".png" })
+        await page.screenshot({ path: test.info().outputPath() + "/task-card-" + [dark, enabled, width].join("-") + ".png" })
         expect(writes).toEqual([])
     })
 }

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
+import { NetworkPanelActive } from "@/context/network-panel-active";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChartTooltipContent } from "@/components/ui/chart";
 
@@ -11,7 +12,9 @@ export function ViewportChartTooltip({ anchor, coordinate, onHoldChange, ...cont
  const ref=useRef<HTMLDivElement>(null);
  const [position,setPosition]=useState<{left:number;top:number}|null>(null);
  const [dismissed,setDismissed]=useState(false);
- const active=!!content.active && !!content.payload?.length && !dismissed;
+ const visible=useContext(NetworkPanelActive);
+ useEffect(()=>{ if(!visible) onHoldChange(false); },[visible,onHoldChange]);
+ const active=visible && !!content.active && !!content.payload?.length && !dismissed;
  useEffect(()=>{
   if(!dismissed)return;
   const resume=()=>setDismissed(false);
@@ -25,7 +28,7 @@ export function ViewportChartTooltip({ anchor, coordinate, onHoldChange, ...cont
   return()=>document.removeEventListener("keydown",dismiss);
  },[active,onHoldChange]);
  useLayoutEffect(()=>{
-  if(!active){setPosition(null);return;}
+  if(!active || !content.payload?.length){setPosition(null);return;}
   const node=ref.current, chart=anchor.current;
   if(!node||!chart)return;
   const place=()=>{
@@ -40,6 +43,7 @@ export function ViewportChartTooltip({ anchor, coordinate, onHoldChange, ...cont
   return()=>{observer.disconnect();removeEventListener("resize",place);removeEventListener("scroll",place,true);};
  },[active,anchor,coordinate?.x,coordinate?.y,content.payload?.length]);
  if(!active)return null;
+ // biome-ignore lint/a11y/noNoninteractiveTabindex: The floating readout stays open on keyboard focus and is dismissible with Escape.
  return createPortal(<div ref={ref} role="tooltip" tabIndex={0} data-network-chart-tooltip className="nz-viewport-chart-tooltip"
   style={{left:position?.left??12,top:position?.top??12,visibility:position?"visible":"hidden"}}
   onMouseMove={event=>event.stopPropagation()} onMouseOver={event=>event.stopPropagation()}

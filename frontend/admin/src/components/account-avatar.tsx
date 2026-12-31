@@ -17,7 +17,9 @@ export function AccountAvatarContent({
     return (
         <>
             <AvatarImage src={src} alt={username} />
-            <AvatarFallback>{username}</AvatarFallback>
+            <AvatarFallback role="img" aria-label={username} title={username}>
+                {Array.from(username.trim())[0]?.toUpperCase() || "?"}
+            </AvatarFallback>
         </>
     )
 }

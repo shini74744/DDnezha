@@ -89,12 +89,11 @@ func (RegistrationConfigExec) Run(ctx context.Context, input RegistrationConfigE
 		}
 	}()
 
-	secret := dashboardInstance.AgentSecret()
-	agentSecret := secret
+	var agentSecret string
 	if input.Fault.String() == "agent-bad-secret" {
 		agentSecret = "wrong-agent-secret"
 	}
-	agentInstance, err := agent.Start(ctx, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: agentSecret, UUID: "00000000-0000-0000-0000-000000000111"})
+	agentInstance, err := agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: agentSecret})
 	if err != nil {
 		return Result{Name: "registration-config-exec", Assertions: assertions.Results(), Error: err.Error()}, err
 	}

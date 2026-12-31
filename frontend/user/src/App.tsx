@@ -21,7 +21,9 @@ import { fetchSetting } from "./lib/nezha-api";
 import { cn } from "./lib/utils";
 import ErrorPage from "./pages/ErrorPage";
 import ServerDetail from "./pages/ServerDetail";
-const { View: Server } = preloadableView(() => import("./pages/Server"));
+// Let the list commit with the first live snapshot. A lazy Suspense retry
+// can be starved by frequent updates on slower devices.
+import Server from "./pages/Server";
 import { HomeConnecting } from "./components/HomeConnecting";
 import { RetainedServerList } from "./components/RetainedServerList";
 const { View: CardPreview } = preloadableView(() => import("./pages/CardPreview"));

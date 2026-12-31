@@ -10,6 +10,8 @@ for(const scenario of [{width:1366,mobile:false},{width:390,mobile:false},{width
   const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:scenario.width,height:800},userAgent:scenario.mobile?"Mozilla/5.0 Android Mobile":"Mozilla/5.0 Desktop Chrome"});
   const page=await context.newPage(),errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
   const config={version:1,enabled:true,features:Object.fromEntries(defs.map((d:any)=>[d.key,{...d.defaults,enabled:["footerIP","nameColor"].includes(d.key)}]))};
+  // Exercise the external iframe, not the default built-in network card.
+  config.features.footerIP.url="https://example.com/ip";
   const now=Date.now(),servers=[createServer({id:11,name:"原版离线名称",last_active:new Date(now-86400000).toISOString()})];
   await page.routeWebSocket("**/api/v1/ws/server",ws=>ws.send(JSON.stringify({now,online:0,servers})));
   await page.route("**/*",async route=>{
@@ -22,10 +24,11 @@ for(const scenario of [{width:1366,mobile:false},{width:390,mobile:false},{width
    return route.continue();
   });
   await page.goto("/");const box=page.locator("[data-native-footer-ip]");
-  await expect(box).toHaveCount(1);
-  await page.evaluate(()=>{document.body.style.minHeight="2000px";window.scrollTo(0,2000)});
-  if(scenario.mobile){await expect(box).toHaveCSS("display","none")}
+  await expect(page.getByText("原版离线名称", {exact:true}).first()).toBeVisible();
+  await page.evaluate(()=>{document.getElementById("root")!.style.minHeight="2000px";window.scrollTo(0,document.documentElement.scrollHeight)});
+  if(scenario.mobile){await expect(box).toHaveCount(0)}
   else{
+   await expect(box).toHaveCount(1);
    await expect(box).toHaveCSS("opacity","1");
    await expect(box).toHaveCSS("transition-property","opacity, transform");
    await expect(box).toHaveCSS("transition-duration","0.5s, 0.5s");

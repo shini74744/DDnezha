@@ -24,6 +24,8 @@
 
 /* Keep the grid's layout tree while the detail route owns the viewport. */
 [data-parked-home] {
+	/* Only the hidden route can skip descendant layout and paint. */
+	content-visibility: hidden;
 	position: fixed;
 	inset: 0 1rem auto;
 	width: auto;

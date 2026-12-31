@@ -359,3 +359,19 @@ test("ending current tmux window preserves connection and failed create preserve
     expect(state.windowCreates).toBe(1)
     expect(state.connects).toBe(connections)
 })
+
+test("malformed session list keeps the terminal active and recovers on refresh", async ({ page }) => {
+    const { state } = await fixture(page)
+    await page.route("**/api/v1/terminal-sessions/list", route =>
+        route.fulfill({ json: { success: true, data: [] } }))
+    await page.goto("/dashboard/terminal/63")
+    await expect(page.getByRole("button", { name: "保持当前", exact: true })).toBeEnabled()
+    await page.getByRole("button", { name: "tmux 会话", exact: true }).click()
+    await expect(page.getByRole("alert").filter({ hasText: "会话列表格式异常" })).toBeVisible()
+    await expect(page.locator(".terminal-shell")).toBeVisible()
+    await page.unroute("**/api/v1/terminal-sessions/list")
+    await page.getByRole("button", { name: "刷新会话", exact: true }).click()
+    await expect(card(page, "manual-ssh")).toBeVisible()
+    await expect(page.getByText("会话列表格式异常，请刷新重试")).toHaveCount(0)
+    expect(state.creates).toBe(1)
+})

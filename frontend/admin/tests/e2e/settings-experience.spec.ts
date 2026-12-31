@@ -15,7 +15,7 @@ const config = (name: string) => ({
         ).map((d: any) => [d.key, structuredClone(d.defaults)]),
     ),
 })
-async function setup(page: Page, role = 0) {
+async function setup(page: Page, role = 0, showBrand = false) {
     const errors: string[] = [],
         writes: any[] = []
     page.on("pageerror", (e) => errors.push(e.message))
@@ -36,6 +36,10 @@ async function setup(page: Page, role = 0) {
             archived_code: "",
             revision: "back",
         },
+    }
+    if (showBrand) {
+        state["/api/v1/setting/appearance"].config.features.branding.enabled = true
+        state["/api/v1/setting/dashboard-appearance"].config.features.brand.enabled = true
     }
     let icons: any[] = [1, 2, 3].map((i) => ({
         id: "provider-" + i,
@@ -130,7 +134,7 @@ const editors = [
         label: "站点说明",
         save: "保存美化设置",
         group: "品牌与文字",
-        preview: "专业服务，技术先行",
+        preview: config("appearance").features.branding.description,
     },
     {
         route: "dashboard-appearance",
@@ -138,7 +142,7 @@ const editors = [
         label: "后台标题",
         save: "保存后台美化设置",
         group: "品牌与文字",
-        preview: "哪吒云监控",
+        preview: config("dashboard-appearance").features.brand.title,
     },
 ]
 for (const width of [390, 1440]) {
@@ -203,7 +207,7 @@ for (const width of [390, 1440]) {
             e.route + " isolated preview, section defaults and responsive layout " + width,
             async ({ page }) => {
                 await page.setViewportSize({ width, height: 900 })
-                const s = await setup(page)
+                const s = await setup(page, 0, true)
                 await page.goto("/dashboard/settings/" + e.route)
                 await page.getByRole("button", { name: e.section, exact: true }).click()
                 const input = page.getByLabel(e.label, { exact: true })
@@ -223,6 +227,13 @@ for (const width of [390, 1440]) {
                             mode === "深色" ? "dark" : "",
                         )
                         await expect(frame.locator(".server")).toHaveCount(3)
+                        const preview = page.locator('iframe[title="外观示例预览"]')
+                        await expect.poll(() => preview.evaluate(el => {
+                            const r = el.getBoundingClientRect()
+                            const wrap = el.parentElement!.getBoundingClientRect()
+                            return r.width > 0 && r.left >= wrap.left - 1 && r.right <= wrap.right + 1 &&
+                                Math.abs(r.left + r.right - wrap.left - wrap.right) < 3
+                        })).toBe(true)
                         expect(
                             await page.evaluate(
                                 () => document.documentElement.scrollWidth <= innerWidth,
@@ -287,8 +298,8 @@ for (const width of [390, 1440]) {
         await page.getByLabel("选择本页图标", { exact: true }).check()
         await page.getByRole("combobox", { name: "批量移动到分组", exact: true }).click()
         await page.getByRole("option", { name: "常用", exact: true }).click()
-        page.once("dialog", (d) => d.accept())
         await page.getByRole("button", { name: "移动分组", exact: true }).click()
+        await page.getByRole("alertdialog").getByRole("button", { name: /确[定认]/ }).click()
         await expect.poll(() => s.writes.length).toBe(2)
         expect(s.writes[1].body).toEqual({
             group_id: "g1",
@@ -327,8 +338,8 @@ for (const width of [390, 1440]) {
             }
             await page.getByLabel("选择 测试厂商1", { exact: true }).check()
             s.fail(true)
-            page.once("dialog", (d) => d.accept())
             await page.getByRole("button", { name: "移动分组", exact: true }).click()
+            await page.getByRole("alertdialog").getByRole("button", { name: /确[定认]/ }).click()
             await expect(page.getByRole("alert")).toContainText("configuration changed")
             await expect(page.getByLabel("选择 测试厂商1", { exact: true })).toBeChecked()
             await expect(page.getByRole("button", { name: "移动分组", exact: true })).toBeEnabled()

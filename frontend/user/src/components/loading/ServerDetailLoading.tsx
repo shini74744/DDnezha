@@ -1,5 +1,5 @@
 import { holdDetailCharts } from "@/lib/detail-chart-queue";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { safeSessionStorage } from "@/lib/storage";
@@ -19,14 +19,14 @@ export function ServerDetailFrame({ title, className, recorded, children }: {
 	const navigate = useNavigate();
 	const { t } = useTranslation();
 	const press = useRef<{ id: number; x: number; y: number; release: () => void } | null>(null);
- const endPress = () => {
+ const endPress = useCallback(() => {
   press.current?.release();
   press.current = null;
- };
+ }, []);
  useEffect(() => {
   window.addEventListener("blur", endPress);
   return () => { window.removeEventListener("blur", endPress); endPress(); };
- }, []);
+ }, [endPress]);
 	return (
 		<div className={className ?? "mx-auto w-full max-w-5xl px-0"} data-offline-summary={recorded || undefined}>
 			{import.meta.env.VITE_THEME_VARIANT === "paper" && <PaperTool kind="bookmark" className="paper-record-bookmark" />}

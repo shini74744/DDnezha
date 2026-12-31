@@ -25,14 +25,15 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440])test("re
  await page.goto(origin+"/");
  const cards=page.locator(theme==="default"?"[data-server-card]":"[data-dora-card]");
  await expect(cards).toHaveCount(120);
- if(theme==="doraemon")await expect(page.getByText("导航测试",{exact:true}).first()).toBeVisible();
+ if(theme==="doraemon")await expect(page.locator(".dora-brand > strong").filter({ hasText: /^导航测试$/ })).toBeVisible();
  await page.waitForTimeout(700);
  await cards.nth(35).scrollIntoViewIfNeeded();
  await page.evaluate(()=>{(window as any).__savedList=document.querySelector(".server-card-list");(window as any).__savedCard=document.querySelector(".server-card-list")?.children[35];});
  const top=await page.evaluate(()=>window.scrollY);
  if(theme==="default")await cards.nth(35).click();else await cards.nth(35).getByRole("link",{name:"查看服务器 导航测试 36",exact:true}).click();
  await expect(page.locator(".server-info")).toBeVisible();
- await expect(cards.nth(35)).toBeHidden();
+ await expect(cards.nth(35)).not.toBeInViewport();
+ await expect(page.locator("[data-parked-home]")).toHaveJSProperty("inert",true);
  delayed=true;
  const cdp=await page.context().newCDPSession(page);await cdp.send("Emulation.setCPUThrottlingRate",{rate:4});
  // An in-page back action lets the browser measure the first visible paint,

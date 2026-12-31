@@ -1,6 +1,6 @@
 import type {Feature} from "../config";
 import type {FeatureScope} from "../scope";
-import {fitCounter} from "../counter-layout";
+import {counterViewportWidth,fitCounter} from "../counter-layout";
 
 // Fixed desktop corner, legacy mobile center; content always takes priority.
 export function counter(scope: FeatureScope, config: Feature) {
@@ -11,7 +11,7 @@ export function counter(scope: FeatureScope, config: Feature) {
  scope.append(document.body,node);
  let frame=0,header:Element|null=null;
  const update=()=>{
-  const desktop=window.innerWidth>=768,viewport=document.documentElement.clientWidth||window.innerWidth;
+  const desktop=window.innerWidth>=768,viewport=counterViewportWidth(document.documentElement.clientWidth||window.innerWidth,document.body.clientWidth);
   const desired=desktop?config.desktopWidth*window.innerWidth/1366:config.mobileWidth;
   const ratio=desktop?config.desktopWidth/config.desktopHeight:config.mobileWidth/config.mobileHeight;
   const top=desktop?config.desktopTop:config.mobileTop;

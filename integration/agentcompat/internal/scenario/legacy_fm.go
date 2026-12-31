@@ -47,10 +47,8 @@ func (LegacyFM) Run(ctx context.Context, input LegacyFMInput) (result Result, ru
 		result.Error = errorText(runErr)
 	}()
 
-	secret := dashboardInstance.AgentSecret()
-	agentInstance, err := agent.Start(ctx, agent.AgentStartConfig{
+	agentInstance, err := agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{
 		SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(),
-		Secret: secret, UUID: "00000000-0000-0000-0000-000000000115",
 		FMObserverRunID: runID,
 	})
 	if err != nil {

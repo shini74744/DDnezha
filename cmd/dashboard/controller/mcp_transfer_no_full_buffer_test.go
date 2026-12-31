@@ -69,6 +69,10 @@ func TestRelayDownloadFrames_DoesNotBufferEntirePayloadInMemory(t *testing.T) {
 	const chunk = 1 * 1024 * 1024
 
 	var src bytes.Buffer
+	// Preallocate the fixture once. Growing a 100 MiB buffer by doubling it
+	// repeatedly can exhaust a race-enabled test worker before measurement.
+	const chunks = (size + chunk - 1) / chunk
+	src.Grow(int(size) + int(chunks)*(len(model.MCPFsXferMagicChunk)+8) + len(model.MCPFsXferMagicOK) + 8)
 	payload := make([]byte, chunk)
 	for i := range payload {
 		payload[i] = byte(i % 251)

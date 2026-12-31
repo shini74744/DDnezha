@@ -129,6 +129,7 @@ test.describe("real access gate fixture", () => {
     })
     test("correct password leads to account login; incorrect backend password bans only backend", async ({page,context},info)=>{
         await page.setViewportSize({width:390,height:844})
+        await page.setExtraHTTPHeaders({ "X-DDnezha-Test-Case": "lockout" })
         await page.goto("http://127.0.0.1:5179/dashboard/")
         await page.getByLabel("访问密码",{exact:true}).fill("fixture-backend")
         await page.getByRole("button",{name:"验证并继续"}).click()

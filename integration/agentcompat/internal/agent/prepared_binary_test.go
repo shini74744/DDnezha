@@ -44,8 +44,6 @@ func TestPreparedBinary_EightIndependentAgentsShareBinaryAndCleanUp(t *testing.T
 		config := AgentStartConfig{
 			PreparedBinary: prepared,
 			Endpoint:       dashboardInstance.TLSEndpoint(),
-			Secret:         dashboardInstance.AgentSecret(),
-			UUID:           preparedBinaryUUID(index),
 			TLS:            true,
 			CAFilePath:     dashboardInstance.TLSCACertificatePath(),
 			Debug:          index%2 == 0,
@@ -56,9 +54,12 @@ func TestPreparedBinary_EightIndependentAgentsShareBinaryAndCleanUp(t *testing.T
 		if index == 7 {
 			config.Credential = &syscall.Credential{Uid: 65534, Gid: 65534}
 		}
-		instance, startErr := Start(t.Context(), config)
+		instance, startErr := StartRegistered(t.Context(), dashboardInstance, config)
 		require.NoError(t, startErr)
 		require.Equal(t, binaryPath, instance.BinaryPath())
+		installation, err := os.Stat(instance.executablePath)
+		require.NoError(t, err)
+		require.True(t, os.SameFile(initialBinaryInfo, installation), "agent %d uses a different staged binary", index)
 		processBinaryInfo, statErr := os.Stat(fmt.Sprintf("/proc/%d/exe", instance.PID()))
 		if errors.Is(statErr, syscall.EACCES) || errors.Is(statErr, syscall.EPERM) {
 			t.Logf("kernel denied /proc/%d/exe metadata for agent %d", instance.PID(), index)
@@ -67,7 +68,7 @@ func TestPreparedBinary_EightIndependentAgentsShareBinaryAndCleanUp(t *testing.T
 			processBinaryStat, statOK := processBinaryInfo.Sys().(*syscall.Stat_t)
 			require.True(t, statOK)
 			require.Equal(t, initialBinaryStat.Dev, processBinaryStat.Dev)
-			require.Equal(t, initialBinaryStat.Ino, processBinaryStat.Ino)
+			require.Equal(t, initialBinaryStat.Ino, processBinaryStat.Ino, "agent %d (PID %d) did not execute the prepared binary", index, instance.PID())
 		}
 		require.NotEqual(t, preparedRoot, instance.WorkspaceRoot())
 		require.NoFileExists(t, filepath.Join(instance.WorkspaceRoot(), "bin", "agent"))
@@ -192,8 +193,4 @@ func TestPreparedBinary_CloseRejectsNilAndUninitializedValues(t *testing.T) {
 		require.ErrorAs(t, err, &usageErr)
 		require.Equal(t, "close", usageErr.Operation)
 	}
-}
-
-func preparedBinaryUUID(index int) string {
-	return fmt.Sprintf("00000000-0000-0000-0000-%012d", 190+index)
 }

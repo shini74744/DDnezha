@@ -78,6 +78,41 @@ func within(root, p string) bool {
 	rel, e := filepath.Rel(root, p)
 	return e == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
+
+// openSnapshotView retries only transient contention before a read view exists.
+// Share the original five-second lock budget between open and first read. A
+// partially copied database must never be resumed against another snapshot.
+func openSnapshotView(ctx context.Context, src *sql.DB) (*sql.Conn, error) {
+	wait, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		if err := wait.Err(); err != nil {
+			return nil, fmt.Errorf("等待数据库快照失败: %w", err)
+		}
+		conn, err := src.Conn(wait)
+		if err == nil {
+			if _, err = conn.ExecContext(wait, "BEGIN"); err == nil {
+				var tables int
+				err = conn.QueryRowContext(wait, "SELECT count(*) FROM sqlite_schema").Scan(&tables)
+				if err == nil {
+					return conn, nil
+				}
+				_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
+			}
+			_ = conn.Close()
+		}
+		var sqliteErr sqlite3.Error
+		if !errors.As(err, &sqliteErr) || (sqliteErr.Code != sqlite3.ErrBusy && sqliteErr.Code != sqlite3.ErrLocked) {
+			return nil, fmt.Errorf("打开数据库快照失败: %w", err)
+		}
+		select {
+		case <-wait.Done():
+			return nil, fmt.Errorf("等待数据库快照失败: %w", wait.Err())
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
 func SQLiteSnapshot(ctx context.Context, source, destination string) error {
 	uriPath := filepath.ToSlash(abs(source))
 	if filepath.VolumeName(source) != "" && !strings.HasPrefix(uriPath, "/") {
@@ -86,7 +121,9 @@ func SQLiteSnapshot(ctx context.Context, source, destination string) error {
 	u := url.URL{Scheme: "file", Path: uriPath}
 	q := u.Query()
 	q.Set("mode", "ro")
-	q.Set("_busy_timeout", "5000")
+	// Short waits allow the caller to cancel and avoid repeatedly missing the
+	// small gaps between rollback-journal writes during SQLite initialization.
+	q.Set("_busy_timeout", "15")
 	u.RawQuery = q.Encode()
 	src, err := sql.Open("sqlite3", u.String())
 	if err != nil {
@@ -98,11 +135,6 @@ func SQLiteSnapshot(ctx context.Context, source, destination string) error {
 		return err
 	}
 	defer dst.Close()
-	sc, err := src.Conn(ctx)
-	if err != nil {
-		return fmt.Errorf("连接源数据库失败: %w", err)
-	}
-	defer sc.Close()
 	dc, err := dst.Conn(ctx)
 	if err != nil {
 		return err
@@ -117,14 +149,12 @@ func SQLiteSnapshot(ctx context.Context, source, destination string) error {
 	err = func() error {
 		// Pin a read view across all backup steps. Without it, continuous writes
 		// from other connections restart SQLite's incremental backup forever.
-		if _, e := sc.ExecContext(ctx, "BEGIN"); e != nil {
-			return fmt.Errorf("开始数据库快照失败: %w", e)
+		sc, err := openSnapshotView(ctx, src)
+		if err != nil {
+			return err
 		}
+		defer sc.Close()
 		defer func() { _, _ = sc.ExecContext(context.Background(), "ROLLBACK") }()
-		var tables int
-		if e := sc.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema").Scan(&tables); e != nil {
-			return fmt.Errorf("固定数据库快照失败: %w", e)
-		}
 		// Rollback-journal sources briefly retain a read lock; bound that window
 		// below the panel's writer retry budget. Never hold it during compression,
 		// history snapshots, transfer, or verification, and never change source mode.

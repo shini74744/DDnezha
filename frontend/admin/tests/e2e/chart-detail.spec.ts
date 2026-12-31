@@ -117,12 +117,17 @@ for(const mode of ["empty","error"])test("unavailable history disables entry "+m
  const state=await setup(page,"default");state.mode=mode;await page.getByText("1 天",{exact:true}).click();
  for(const entry of await page.locator(".server-charts .chart-detail-open").all())await expect(entry).toBeDisabled();
 });
-test("320px mobile dialog stays within viewport",async({page},info)=>{
+for (const touch of [false, true]) test.describe(touch ? "touch viewport" : "desktop gutter", () => {
+ test.use({hasTouch:touch})
+ test("320px mobile dialog stays within viewport",async({page},info)=>{
  await page.setViewportSize({width:320,height:740});await setup(page,"doraemon");
  await page.locator(".server-charts .chart-detail-open").first().click();const dialog=page.getByRole("dialog");
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
- await expect.poll(() => dialog.boundingBox()).toMatchObject({x:0,y:0,width:320,height:740});
+ const available=await page.evaluate(()=>document.body.clientWidth);
+ if(touch) expect(available).toBe(320);
+ await expect.poll(() => dialog.boundingBox()).toMatchObject({x:0,y:0,width:available,height:740});
  await dialog.screenshot({path:info.outputPath("narrow-mobile.png")});
+ });
 });
 
 
@@ -134,8 +139,9 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440])test("on
   await page.evaluate(z=>document.body.style.zoom=String(z),zoom);
   await expect.poll(()=>trigger.evaluate(el=>{
    const root=el.closest(".w-fit")!,indicator=root.querySelector(".active-indicator-fade-in")!;
-   const box=root.getBoundingClientRect(),pill=indicator.getBoundingClientRect();
-   return Math.abs((pill.top-box.top)-(box.bottom-pill.bottom));
+   // Zoom can wrap the tabs. The pill must track its own button, not all rows.
+   const box=el.getBoundingClientRect(),pill=indicator.getBoundingClientRect();
+   return Math.max(Math.abs(pill.top-box.top), Math.abs(pill.bottom-box.bottom));
   })).toBeLessThan(1.1);
  }
  await page.evaluate(()=>document.body.style.zoom="1");

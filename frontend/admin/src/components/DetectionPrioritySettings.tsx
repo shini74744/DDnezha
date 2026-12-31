@@ -26,7 +26,8 @@ export default function DetectionPrioritySettings() {
         catch (e) { if (id === sequence.current) setError("读取失败：" + String(e)) }
         finally { if (id === sequence.current) setBusy(false) }
     }
-    useEffect(() => { void load(); return () => { sequence.current++ } }, [])
+    useEffect(() => { void load(); const requestEpoch = sequence
+        return () => { requestEpoch.current++ } }, [])
     useEffect(() => {
         if (!dirty) return
         const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = "" }

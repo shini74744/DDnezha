@@ -160,7 +160,8 @@ for (const width of [320, 390, 454]) test("mobile settings compact grid and visi
     await page.goto("/dashboard/settings")
     const nav = page.locator(".settings-navigation")
     const tabs = nav.getByRole("tab")
-    await expect(tabs).toHaveCount(9)
+    await expect(tabs).toHaveCount(10)
+    await expect(nav.getByRole("tab", { name: "数据备份" })).toBeVisible()
     const boxes = await tabs.evaluateAll(els => els.map(el => {
         const { x, y, width, height } = el.getBoundingClientRect()
         return { x, y, width, height }

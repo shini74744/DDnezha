@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nezhahq/nezha/integration/agentcompat/internal/client"
 	"github.com/nezhahq/nezha/integration/agentcompat/internal/dashboard"
 	processharness "github.com/nezhahq/nezha/integration/agentcompat/internal/process"
 	"github.com/nezhahq/nezha/integration/agentcompat/internal/workspace"
@@ -60,6 +62,7 @@ type Agent struct {
 	configPath        string
 	logPath           string
 	binaryPath        string
+	executablePath    string
 	caFilePath        string
 	environment       []string
 	secret            string
@@ -83,6 +86,41 @@ type Agent struct {
 	closed            bool
 	trackPID          func(int) error
 	trackProcessGroup func(int) error
+}
+
+// IssueCredential uses the same signed-in, CSRF-protected registration as
+// the panel installer. Only the synthetic dashboard can issue these pairs.
+func IssueCredential(ctx context.Context, d *dashboard.Dashboard) (string, string, error) {
+	pair, err := client.DoREST[struct{}, struct {
+		UUID   string `json:"uuid"`
+		Secret string `json:"client_secret"`
+	}](ctx, d.Clients().REST, client.RESTRequest[struct{}]{
+		Method: http.MethodPost, Path: "/api/v1/agent-credentials/issue", Body: &struct{}{},
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("issue test agent credential: %w", err)
+	}
+	if pair.UUID == "" || len(pair.Secret) < 16 {
+		return "", "", errors.New("incomplete test agent credential")
+	}
+	return pair.UUID, pair.Secret, nil
+}
+
+// StartRegistered pairs each test agent with a new UUID. An explicit
+// incorrect secret remains incorrect in the negative authentication tests.
+func StartRegistered(ctx context.Context, d *dashboard.Dashboard, config AgentStartConfig) (*Agent, error) {
+	if config.UUID != "" {
+		return nil, errors.New("a fresh registration must not reuse a UUID")
+	}
+	id, secret, err := IssueCredential(ctx, d)
+	if err != nil {
+		return nil, err
+	}
+	config.UUID = id
+	if config.Secret == "" {
+		config.Secret = secret
+	}
+	return Start(ctx, config)
 }
 
 func Start(ctx context.Context, config AgentStartConfig) (*Agent, error) {

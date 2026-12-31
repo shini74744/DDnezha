@@ -24,7 +24,7 @@ for(const width of [320,390,768,1366,1920])for(const theme of ["light","dark"])t
   await page.addInitScript(t=>localStorage.setItem("vite-ui-theme",t),theme);
   await setupNativeLayout(page,{
    sponsor:{shrinkDuration:0},counter:{imageUrl:origin+"/sponsor-fixture.svg"},sideImage:{imageUrl:origin+"/sponsor-fixture.svg"},
-   quote:{dayUrls:[origin+"/quote"],nightUrl:origin+"/quote"},font:{selection:7},
+   quote:{dayUrls:[origin+"/quote"],nightUrl:origin+"/quote"},font:{selection:7,activeId:"system"},
    network:{count:10},snow:{interval:100,count:4,mobileCount:2}
   },["sponsor","footer","quote","counter","sideImage","clock","snow","network","font"]);
   if(old)await page.route("**/*",async route=>{

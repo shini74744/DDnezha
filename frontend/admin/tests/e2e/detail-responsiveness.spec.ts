@@ -2,7 +2,7 @@ import {expect,test,type Page} from "@playwright/test"
 import {createServer} from "../../../user/src/test/fixtures"
 import manifest from "../../../../appearance/defaults/manifest.json" with {type:"json"}
 test.use({ignoreHTTPSErrors:true})
-async function setup(page:Page,theme:string,effects:boolean,combined=false,initialPath="/server/7",networkChunkDelay=0,rateBits?:boolean,secondaryDelay=0,connectivityDelay=0) {
+async function setup(page:Page,theme:string,effects:boolean,combined=false,initialPath="/server/7",networkChunkDelay=0,rateBits?:boolean,secondaryDelay=0,connectivityReady?:Promise<void>) {
  const origin="https://127.0.0.1:"+(theme==="default"?"18477":"18478"), now=Date.now()
  const servers=Array.from({length:119},(_,i)=>createServer({id:i+1,name:"响应测试节点 "+(i+1),country_code:"hk",last_active:new Date(now).toISOString()}))
  const appearance={version:1,enabled:effects,features:{...Object.fromEntries(manifest.map(d=>[d.key,{...d.defaults,enabled:!["live2d","analytics","visitorIP","footerIP"].includes(d.key)}])),background:{enabled:effects,desktopMedia:[{type:"image",src:origin+"/entry-wallpaper.svg"}],mobileMedia:[{type:"image",src:origin+"/entry-wallpaper.svg"}],nightEnabled:false,lightOpacity:0.82,darkOpacity:0.82}}}
@@ -37,7 +37,7 @@ async function setup(page:Page,theme:string,effects:boolean,combined=false,initi
    state.secondaryBeforePrimary ||= !state.reads["/api/v1/server/7/service"]
    state.events.push({path:u.pathname,phase:"data-start",at:Date.now()})
    if(secondaryDelay)await new Promise(r=>setTimeout(r,secondaryDelay))
-   if(connectivityDelay && u.pathname.endsWith("/connectivity"))await new Promise(r=>setTimeout(r,connectivityDelay))
+   if(connectivityReady && u.pathname.endsWith("/connectivity"))await connectivityReady
    state.events.push({path:u.pathname,phase:"data-ready",at:Date.now()})
   }
   let data:any=[]
@@ -77,6 +77,8 @@ for(const theme of ["default","doraemon"])for(const effects of [false,true])test
   await expect(tab).toHaveAttribute("aria-pressed","true")
   // Completion budget matches other dense charts under 4x CPU; input latency
   // remains independently bounded below and in the native-event tests.
+  if(label==="网络")await page.locator("[data-server-network]:visible").scrollIntoViewIfNeeded()
+  if(label==="网络")await page.locator("[data-server-network] [data-chart]").scrollIntoViewIfNeeded()
   if(label==="网络")await expect(page.locator("[data-server-network] .recharts-line-curve")).toHaveCount(18,{timeout:15000}).catch(async error=>{
    if(captureProfile){
     const {profile}=await cdp.send("Profiler.stop")
@@ -99,7 +101,10 @@ for(const theme of ["default","doraemon"])for(const effects of [false,true])test
  // Separate event turns model a user clicking before the previous pane finishes.
  await page.evaluate(async()=>{
   for(const label of ["网络","BGP","详情","连通性","流媒体","网络","BGP"]) {
-   const button=[...document.querySelectorAll<HTMLElement>(".server-info-tab button")].find(e=>e.textContent===label)!
+   // The connectivity tab reserves both labels with aria-hidden spans.
+   const button=[...document.querySelectorAll<HTMLElement>(".server-info-tab button")].find(e=>
+    [...e.querySelectorAll("span:not([aria-hidden])")].some(span=>span.textContent===label))
+   if(!button) throw new Error("Missing tab: "+label)
    button.click();await new Promise(r=>setTimeout(r,25))
   }
  })
@@ -140,6 +145,9 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440])test("ca
  await expect(page.locator("[data-server-network]:visible")).toHaveCount(0)
  await tabs.getByRole("button",{name:"详情",exact:true}).click()
  await expect(page.locator(".server-charts [data-chart]")).toHaveCount(6,{timeout:15000})
+ // In the combined detail view, network charts mount near the viewport.
+ await page.locator("[data-server-network]:visible").scrollIntoViewIfNeeded()
+ await page.locator("[data-server-network] [data-chart]").scrollIntoViewIfNeeded()
  await expect(page.locator("[data-server-network] .recharts-line-curve")).toHaveCount(18,{timeout:15000})
  await expect(page.locator("[data-bgp-graph]")).toHaveCount(0)
  console.log("CARD_ENTRY",JSON.stringify({theme,width,firstPaint:timing}))
@@ -155,6 +163,8 @@ for(const theme of ["default","doraemon"])test("live updates do not starve rapid
  try {
   const tabs=page.locator(".server-info-tab")
   await tabs.getByRole("button",{name:"网络",exact:true}).click()
+  await page.locator("[data-server-network]:visible").scrollIntoViewIfNeeded()
+  await page.locator("[data-server-network] [data-chart]").scrollIntoViewIfNeeded()
   await expect(page.locator("[data-server-network] .recharts-line-curve")).toHaveCount(18,{timeout:15000})
   for(const label of ["BGP","详情","网络","流媒体","BGP"])await tabs.getByRole("button",{name:label,exact:true}).click()
   await expect(page.locator("[data-bgp-graph]")).toBeVisible()
@@ -174,7 +184,7 @@ for(const theme of ["default","doraemon"])test("detail tabs respect reduced moti
  await page.locator(".server-info-tab").getByRole("button",{name:"BGP",exact:true}).click()
  await expect(page.locator("[data-bgp-graph]")).toBeVisible()
  expect(await page.locator(".server-info-tab .active-indicator-fade-in").evaluate(el=>getComputedStyle(el).transitionProperty)).toBe("none")
- expect(await page.locator(".detail-pane-enter").evaluate(el=>getComputedStyle(el).animationName)).toBe("none")
+ expect(await page.locator(".detail-pane-enter:visible").evaluate(el=>getComputedStyle(el).animationName)).toBe("none")
 })
 
 
@@ -195,6 +205,9 @@ for (const theme of ["default","doraemon"]) for (const delay of [0,80,200]) for 
  if(warm){
   await card.evaluate(el=>(el as HTMLElement).click())
   await expect(page.locator(".server-charts .recharts-surface")).toHaveCount(6,{timeout:20000})
+  // The combined network chart is lazy-mounted below the fold.
+  await page.locator("[data-server-network]:visible").scrollIntoViewIfNeeded()
+  await page.locator("[data-server-network] [data-chart]").scrollIntoViewIfNeeded()
   await expect(page.locator("[data-server-network] .recharts-line-curve")).toHaveCount(18,{timeout:20000})
   await page.goBack()
   await card.scrollIntoViewIfNeeded()
@@ -255,6 +268,8 @@ for(const theme of ["default","doraemon"])for(const combined of [false,true])tes
  }else{
   await expect(page.locator(".server-info-tab").getByRole("button",{name:"网络",exact:true})).toHaveCount(0)
  }
+ await page.locator("[data-server-network]:visible").scrollIntoViewIfNeeded()
+ await page.locator("[data-server-network] [data-chart]").scrollIntoViewIfNeeded()
  await expect(page.locator("[data-server-network] .recharts-line-curve")).toHaveCount(18)
  expect(state.reads["/api/v1/server/7/service"]).toBe(1)
  expect(state.posts).toEqual([])
@@ -266,6 +281,9 @@ for(const width of [320,1440])for(const bits of [true,false])test("default detai
  const charts=page.locator(".server-charts")
  await expect(charts.getByText(bits?"16.0Mbps":"2.00M/s",{exact:true})).toBeVisible()
  await expect(charts.getByText(bits?"8.00Mbps":"1.00M/s",{exact:true})).toBeVisible()
+ // Narrow screens defer charts below the fold until each comes into view.
+ await expect(charts.locator("[data-chart]")).toHaveCount(6)
+ for (const chart of await charts.locator("[data-chart]").all()) await chart.scrollIntoViewIfNeeded()
  await expect(charts.locator(".recharts-surface")).toHaveCount(6,{timeout:15000})
  const network=charts.locator("[data-chart]").nth(4)
  state.tick()
@@ -359,21 +377,56 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440])test("ta
 
 for(const theme of ["default","doraemon"])test("tab scroll holds through pending result and user scrolling "+theme,async({page})=>{
  await page.setViewportSize({width:1440,height:760})
- const state=await setup(page,theme,false,false,"/server/7",0,undefined,0,3000)
+ let release!:()=>void
+ const ready=new Promise<void>(resolve=>{release=resolve})
+ const state=await setup(page,theme,false,false,"/server/7",0,undefined,0,ready)
  const tab=(label:string)=>page.locator(".server-info-tab").getByRole("button",{name:label,exact:true})
  await tab("BGP").click()
  await expect(page.locator("[data-bgp-graph]")).toBeVisible()
  await page.evaluate(()=>window.scrollTo({top:250,behavior:"instant"}))
  const y=await page.evaluate(()=>scrollY)
  await tab("连通性").evaluate(el=>(el as HTMLElement).click())
- await expect(page.getByText("正在读取检测结果…",{exact:true})).toBeVisible()
+ await expect(page.locator("[data-detail-section-loading]:visible").first()).toBeVisible()
  expect(await page.evaluate(()=>scrollY)).toBe(y)
  // User input during loading wins; a late response must never undo it.
  await page.evaluate(()=>window.scrollTo({top:180,behavior:"instant"}))
+ release()
+ await expect(page.locator("[data-server-connectivity]")).toBeVisible({timeout:10000})
  await expect(page.locator("[data-server-connectivity] [role=status]")).toHaveCount(0,{timeout:10000})
  expect(await page.evaluate(()=>scrollY)).toBe(180)
  await tab("BGP").evaluate(el=>(el as HTMLElement).click())
  await expect(page.locator("[data-bgp-graph]")).toBeVisible()
  expect(await page.evaluate(()=>scrollY)).toBe(180)
+ expect(state.posts).toEqual([])
+})
+
+for(const theme of ["default","doraemon"])for(const width of [390,1440])test("network tab parks plot without leaking its tooltip "+theme+" "+width,async({page})=>{
+ await page.setViewportSize({width,height:900})
+ const state=await setup(page,theme,false)
+ const tabs=page.locator(".server-info-tab")
+ const network=tabs.getByRole("button",{name:"网络",exact:true})
+ await network.click()
+ const section=page.locator("[data-server-network]")
+ await section.scrollIntoViewIfNeeded()
+ const plot=section.locator("[data-chart]")
+ await plot.scrollIntoViewIfNeeded()
+ await expect(plot.locator(".recharts-line-curve")).toHaveCount(18,{timeout:15000})
+ const svg=plot.locator(".recharts-surface").first()
+ const original=await svg.elementHandle()
+ const box=(await svg.boundingBox())!
+ await page.mouse.move(box.x+box.width*.65,box.y+30)
+ const tooltip=page.locator("[data-network-chart-tooltip]")
+ await expect(tooltip).toBeVisible()
+ // Change tabs without moving the pointer out of the plot beforehand.
+ await tabs.getByRole("button",{name:"BGP",exact:true}).evaluate(el=>(el as HTMLElement).click())
+ await expect(tooltip).toHaveCount(0)
+ await expect(section).not.toBeVisible()
+ await expect(page.locator("[data-parked-network]")).toHaveJSProperty("inert",true)
+ await page.setViewportSize({width:width===390?1440:390,height:900})
+ await network.click()
+ await expect(section).toBeVisible()
+ await expect(plot.locator(".recharts-line-curve")).toHaveCount(18)
+ expect(await svg.evaluate((node,other)=>node===other,original)).toBe(true)
+ await expect.poll(async()=>Math.abs((await svg.boundingBox())!.width-(await plot.boundingBox())!.width)).toBeLessThan(3)
  expect(state.posts).toEqual([])
 })

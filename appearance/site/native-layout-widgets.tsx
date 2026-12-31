@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFeature } from "./context";
-import { fitCounter } from "./counter-layout";
+import { counterViewportWidth, fitCounter } from "./counter-layout";
 import { mixClockColor } from "./greeting-clock";
 import { isTouchDevice, useMedia, usePastScrollThreshold } from "./native-hooks";
 
@@ -97,7 +97,7 @@ export function NativeCounter() {
   let frame=0,active=true;
   const update=()=>{
    frame=0;
-   const viewport=document.documentElement.clientWidth||innerWidth;
+   const viewport=counterViewportWidth(document.documentElement.clientWidth||innerWidth,document.body.clientWidth);
    const desired=desktop?f.desktopWidth*innerWidth/1366:f.mobileWidth;
    const ratio=desktop?f.desktopWidth/f.desktopHeight:f.mobileWidth/f.mobileHeight;
    const top=desktop?f.desktopTop:f.mobileTop;

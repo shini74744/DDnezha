@@ -18,7 +18,7 @@ for(const width of [390,1366])test("Sakana real widget cleanup, role switching a
  await expect(widget.locator(".sakana-widget-app")).toBeVisible();
  await expect(page.locator("#waifu")).toHaveCount(0);const bounds=(await widget.boundingBox())!;expect(bounds.x).toBe(0);expect(bounds.y+bounds.height).toBe(900);expect(bounds.x+bounds.width).toBeLessThanOrEqual(width);
  const img=widget.locator(".sakana-widget-img");const before=await img.evaluate((el:HTMLElement)=>el.style.backgroundImage);await widget.getByTitle("Next Character",{exact:true}).click();await expect.poll(()=>img.evaluate((el:HTMLElement)=>el.style.backgroundImage)).not.toBe(before);
- await page.screenshot({path:"/tmp/ddnezha-build/releases/peak-mascot-20260926.CjihbiOP/sakana-"+width+".png"});
+ await page.screenshot({path:test.info().outputPath() + "/sakana-"+width+".png"});
  await widget.getByTitle("Close",{exact:true}).click();await expect(widget.locator(".sakana-widget-app")).toHaveCount(0);
  await page.evaluate(()=>(window as any).setNativeConfig([]));await expect(widget).toHaveCount(0);
  await setup();await expect(widget.locator(".sakana-widget-app")).toBeVisible();

@@ -2,7 +2,6 @@ import {test,expect,type Page,type WebSocketRoute} from "@playwright/test";
 import {createServer} from "../../../user/src/test/fixtures";
 test.use({ignoreHTTPSErrors:true});
 const anchor=Date.parse("2026-10-28T08:00:00+08:00");
-const metric=(name:string,dir:string)=>"nic_"+Buffer.from(name).toString("hex")+"_"+dir+"_speed";
 async function setup(page:Page,variant:string,theme="light",role:number|null=0){
  const origin=process.env[variant==="default"?"NIC_USER_URL":"NIC_DORAEMON_URL"]!;
  await page.clock.setFixedTime(new Date(anchor));
@@ -46,13 +45,6 @@ async function setup(page:Page,variant:string,theme="light",role:number|null=0){
  for(let i=0;i<4;i++)state.tick();
  return state;
 }
-async function select(page:Page,scope:any,name:string){
- await scope.getByRole("button",{name:/选择网卡，当前：/}).click();
- await page.getByRole("menuitemradio",{name,exact:true}).click();
-}
-const card=(page:Page)=>page.locator(".server-charts>div").filter({has:page.getByRole("button",{name:"网络速率详细查看",exact:true})});
-
-
 for(const variant of ["default","doraemon"])for(const width of [390,1440])test("homepage guest projection "+variant+" "+width,async({page})=>{
  await page.setViewportSize({width,height:900});
  await setup(page,variant,"light",null);

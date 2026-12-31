@@ -29,6 +29,10 @@ async function setup(page: Page, theme = "light", beauty = true) {
     await page.route("**/api/v1/**", r => {
         const path = new URL(r.request().url()).pathname
         if (/^\/api\/v1\/cron(?:\/\d+(?:\/manual)?)?\/prepare$/.test(path)) return r.fulfill({ json: { success: true, data: { ticket: "" } } })
+        if (path === "/api/v1/terminal-sessions/list")
+            return r.fulfill({ json: { success: true, data: { native: [], tmux: [], installed: true } } })
+        if (path === "/api/v1/terminal-sessions/tmux/install-status")
+            return r.fulfill({ json: { success: true, data: { state: "idle", message: "" } } })
         if (r.request().method() !== "GET" && path !== "/api/v1/cron/preview") writes.push(path)
         let data: any = []
         if (path === "/api/v1/cron/preview") data = { timezone: "Asia/Shanghai", next: ["2026-10-06T00:00:00+08:00"] }
@@ -44,7 +48,7 @@ async function setup(page: Page, theme = "light", beauty = true) {
         if (path === "/api/v1/ddns/providers") data = ["cloudflare", "he", "dummy", "webhook", "tencentcloud"]
         if (path === "/api/v1/server-expiry") data = { config: { enabled: false, notification_group_id: 0, days: [7, 3, 1, 0] }, servers: [] }
         if (path.includes("/setting/") && path.includes("appearance")) data = { config: path.endsWith("dashboard-appearance") ? config : {}, revision: "fixture", custom_code: "", archived_code: "", current_template: "user-dist" }
-        if (["/api/v1/online-user", "/api/v1/server/operations", "/api/v1/waf", "/api/v1/waf/unknown-reports", "/api/v1/waf/deleted-servers"].includes(path)) data = { pagination: { total: 0 }, value: [] }
+        if (["/api/v1/online-user", "/api/v1/server/operations", "/api/v1/server/operation-servers", "/api/v1/waf", "/api/v1/waf/uuid-blacklist", "/api/v1/waf/unknown-reports", "/api/v1/waf/deleted-servers"].includes(path)) data = { pagination: { total: 0 }, value: [] }
         if (path === "/api/v1/waf/deleted-servers") data = { pagination: { total: 1 }, value: [{
             uuid: "00000000-0000-4000-8000-000000000001", name: "测试删除节点", original_id: 9,
             created_at: "2026-10-05T08:00:00Z", deleted_by_name: "fixture", report_count: 3,
@@ -225,9 +229,14 @@ for (const width of [390, 1366]) test("additional controlled dialogs and termina
     await prepare(page, "/settings/icons")
     await roundTrip(page, page.getByRole("button", { name: "添加厂商", exact: true }), "add provider icon", state.covered)
     await roundTrip(page, page.getByRole("button", { name: "新建分组", exact: true }), "add icon group", state.covered)
-    // Only these two mocked session endpoints are permitted in this terminal test.
+    // Keep creation isolated as well as the read-only session status calls.
     await page.route("**/api/v1/terminal", r => r.fulfill({ json: { success: true, data: { session_id: "fixture-terminal" } } }))
-    await page.route("**/api/v1/file?*", r => r.fulfill({ json: { success: true, data: { session_id: "fixture-file" } } }))
+    const fileSessions: string[] = []
+    await page.route(url => url.pathname === "/api/v1/file", r => {
+        const req = r.request()
+        fileSessions.push(req.method() + " " + new URL(req.url()).search)
+        return r.fulfill({ json: { success: true, data: { session_id: "fixture-file" } } })
+    })
     await prepare(page, "/terminal/1", false)
     await expect(page.locator(".terminal-shell")).toBeVisible()
     const before = await geometry(page)
@@ -244,7 +253,8 @@ for (const width of [390, 1366]) test("additional controlled dialogs and termina
     await page.locator("button").filter({ has: page.locator("svg.lucide-folder-closed") }).click()
     await expect(page.getByRole("dialog")).toBeVisible()
     await stable(page, before)
-    if (width >= 640) await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).locator("svg").click()
+    await expect.poll(() => fileSessions).toEqual(["POST ?id=1"])
+    if (width >= 640) await page.getByRole("dialog").getByRole("button", { name: "关闭文件管理", exact: true }).click()
     else await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await unlocked(page)

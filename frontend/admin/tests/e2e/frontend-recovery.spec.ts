@@ -51,7 +51,7 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440]) {
   await expect(page.locator("[data-server-network] .recharts-line-curve")).toHaveCount(1);
   await page.getByRole("button",{name:/^测试线路/}).click();
   await expect(page.locator('[data-active="true"]').filter({hasText:"测试线路"})).toHaveCount(1);
-  state.monitorFail=true;await page.getByText("7 天",{exact:true}).click();
+  state.monitorFail=true;await page.getByRole("button",{name:"7 天",exact:true}).click();
   const network=page.locator("[data-server-network]");
   await expect(network.getByRole("alert")).toBeVisible();
   await expect(network.locator(".recharts-line-curve")).toHaveCount(0);
@@ -59,6 +59,9 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440]) {
   state.monitorFail=false;await network.getByRole("alert").getByRole("button").click();
   await expect(network.locator(".recharts-line-curve")).toHaveCount(1);
   await expect(network.locator('[data-active="true"]').filter({hasText:"测试线路"})).toHaveCount(1);
+  await network.getByRole("button",{name:"1 天",exact:true}).click();
+  await expect(network.locator('[data-active="true"]').filter({hasText:"测试线路"})).toHaveCount(1);
+  await expect(network.locator(".recharts-line-curve")).toHaveCount(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await page.screenshot({path:info.outputPath("recovered.png")});expect(errors).toEqual([]);
  });

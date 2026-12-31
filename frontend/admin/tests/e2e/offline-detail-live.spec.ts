@@ -15,7 +15,7 @@ for(const width of [390,1366])test("offline detail retains recorded state withou
   if(u.pathname==="/api/v1/setting")return r.fulfill({json:{success:true,data:{tsdb_enabled:true,config:{language:"zh-CN",custom_code:"",appearance_config:'{"version":1,"enabled":false,"features":{}}'}}}});
   if(u.pathname.endsWith("/last-report"))return r.fulfill({json:{success:true,data:{server_id:12,tsdb_enabled:true,history_days:1,last_report_at:hasRecords?last:undefined,metrics:hasRecords?metrics:{},recent:hasRecords?recent:{}}}});
   if(u.pathname.endsWith("/metrics"))return r.fulfill({json:{success:true,data:{data_points:recent[u.searchParams.get("metric")!]||[]}}});
-  if(u.pathname==="/api/v1/profile")return r.fulfill({json:{success:false,error:"guest"}});
+  if(u.pathname==="/api/v1/profile")return r.fulfill({json:{success:false,error:"ApiErrorUnauthorized"}});
   if(u.pathname==="/api/v1/server-group")return r.fulfill({json:{success:true,data:[]}});
   if(u.pathname.includes("/service"))return r.fulfill({json:{success:true,data:{services:{},cycle_transfer_stats:{}}}});
   if(u.origin!==origin)return r.abort();return r.continue();

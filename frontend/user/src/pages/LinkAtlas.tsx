@@ -1,3 +1,4 @@
+import { focusOnMount } from "@/lib/focus-on-mount";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -604,6 +605,7 @@ function AtlasPage({ viewer, admin }: { viewer: number; admin: boolean }) {
 						<input
 							type="checkbox"
 							role="switch"
+        aria-checked={snapToGrid}
 							checked={snapToGrid}
 							onChange={(event) => setSnapToGrid(event.currentTarget.checked)}
 						/>
@@ -683,7 +685,7 @@ function AtlasPage({ viewer, admin }: { viewer: number; admin: boolean }) {
 								aria-label={
 									levelEditor.mode === "rename" ? "等级新名称" : "新等级名称"
 								}
-								autoFocus
+								ref={focusOnMount}
 								value={levelEditor.name}
 								onFocus={(e) => e.currentTarget.select()}
 								onChange={(e) => {

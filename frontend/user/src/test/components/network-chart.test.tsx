@@ -370,7 +370,7 @@ it("keeps selected lines across missing history, errors and recovery", async () 
  const props = {chartDataKey:["Alpha","Beta"],chartConfig,chartData:clientChartData,serverName:"retry-check",formattedData:clientFormattedData,isPeriodLoading:false,period:"1d" as const,onPeriodChange:vi.fn(),isLogin:true};
  const view = render(<NetworkChartClient {...props}/>);
  await userEvent.setup().click(screen.getByText("Alpha"));
- for (const unavailable of [<p role="status">loading</p>, <p role="alert">retry</p>]) {
+ for (const unavailable of [<p key="loading" role="status">loading</p>, <p key="retry" role="alert">retry</p>]) {
   view.rerender(<NetworkChartClient {...props} chartDataKey={[]} chartData={{}} formattedData={[]} unavailable={unavailable}/>);
   expect(screen.getByText("monitor.period1d")).toBeVisible();
   expect(screen.queryByTestId("composed-chart")).toBeNull();

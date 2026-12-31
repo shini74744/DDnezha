@@ -59,7 +59,7 @@ func (agent *Agent) StartProcess(ctx context.Context) (ProcessTransition, error)
 		newSupervisor = agent.startConfig.newSupervisor
 	}
 	supervisor := newSupervisor(ctx, processharness.Spec{
-		Name: "agent", Path: agent.binaryPath, Args: []string{"-c", agent.configPath}, Env: agent.environment,
+		Name: "agent", Path: agent.executablePath, Args: []string{"-c", agent.configPath}, Env: agent.environment,
 		Stdout: logFile, Stderr: logFile, MaxLogBytes: agentMaxLogBytes,
 		TerminateTimeout: agentStopTimeout, KillTimeout: agentKillTimeout,
 		Credential: agent.startConfig.Credential,

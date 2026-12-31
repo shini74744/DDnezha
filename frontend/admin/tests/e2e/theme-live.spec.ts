@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-test("isolated release login lists all six embedded theme options", async ({ page, baseURL }) => {
+test("isolated release login lists all seven embedded theme options", async ({ page, baseURL }) => {
     test.skip(process.env.E2E_REAL_BACKEND !== "1", "Explicit isolated backend opt-in required")
     expect(baseURL).toBe("http://127.0.0.1:18476")
     await page.addInitScript(() => localStorage.setItem("language", "zh-CN"))
@@ -13,7 +13,7 @@ test("isolated release login lists all six embedded theme options", async ({ pag
     const select = page.getByRole("combobox", { name: "主题", exact: true })
     await expect(select).toContainText("Official")
     await select.click()
-    await expect(page.getByRole("option")).toHaveCount(6)
-    for (const name of ["Official", "Nezha-Pixel", "Nazhua", "Aobobo", "Nezha-ASCII", "哆啦 A 梦"]) await expect(page.getByRole("option", { name: new RegExp(name) })).toBeVisible()
+    await expect(page.getByRole("option")).toHaveCount(7)
+    for (const name of ["Official", "Nezha-Pixel", "Nazhua", "Aobobo", "Nezha-ASCII", "哆啦 A 梦", "Paper"]) await expect(page.getByRole("option", { name: new RegExp(name) })).toBeVisible()
     await page.screenshot({ path: "test-results/themes-restored-live.png" })
 })

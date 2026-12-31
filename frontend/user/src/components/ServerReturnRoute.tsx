@@ -165,7 +165,7 @@ function RouteCard({
 								</DialogDescription>
 							</div>
 							<div className="flex flex-wrap items-center gap-2">
-								<div
+								<section
 									className="inline-flex rounded-full border bg-muted/40 p-0.5"
 									aria-label="回程查看方式"
 								>
@@ -183,7 +183,7 @@ function RouteCard({
 											{map ? "地图" : "逐跳"}
 										</button>
 									))}
-								</div>
+								</section>
 								{onRetest && (
 									<Button
 										variant="outline"

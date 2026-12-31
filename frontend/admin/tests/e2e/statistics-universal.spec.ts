@@ -5,7 +5,7 @@ test.use({ignoreHTTPSErrors:true,hasTouch:true});
 const js=fs.readFileSync(new URL("../../../../cmd/dashboard/controller/frontend-statistics.js",import.meta.url),"utf8");
 for(const [index,theme] of ["nazhua","aobobo","nezha-pixel","nezha-ascii"].entries())for(const width of [390,1366])for(const split of [true,false])test(theme+" shared statistics "+width+" split "+split,async({page})=>{
  // Aobobo's WebGL globe is software-rendered on the headless build host.
- test.setTimeout(theme === "aobobo" ? 90000 : 45000);
+ test.setTimeout(theme === "aobobo" && split ? 270000 : theme === "aobobo" ? 90000 : 45000);
  const origin="https://127.0.0.1:"+(5191+index),now=Date.now(),servers=[createServer({id:1,name:"测试服务器",last_active:new Date(now).toISOString()})];
  let failing=false,empty=false;
  await page.setViewportSize({width,height:800});

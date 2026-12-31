@@ -27,9 +27,22 @@ test("built frontend integrates native effects, server data and SPA navigation",
  await expect(page.locator(".nz-name-online")).toHaveCount(2);await expect(page.locator("[data-native-traffic='11']")).toBeVisible();
  await page.screenshot({path:"test-results/native-production.png",fullPage:true});
  await page.getByText("Native QA 11",{exact:true}).click();await expect(page).toHaveURL(/\/server\/11$/);
- // The visited list stays mounted in React Activity; only the detail name is visible.
- await expect(page.locator(".nz-name-online:visible")).toHaveCount(1);
- await expect(page.locator(".nz-name-online:visible")).toHaveText("Native QA 11");
- await expect(page.getByText("Native QA 12",{exact:true})).toBeHidden();
+ // Playwright :visible includes opacity:0. Check both the active name and
+ // the actual visual, keyboard and pointer isolation of the retained list.
+ const parked=page.locator("[data-parked-home]");
+ await expect(parked).toHaveAttribute("aria-hidden","true");
+ await expect(parked).toHaveJSProperty("inert",true);
+ await expect(parked).toHaveCSS("height","0px");
+ await expect(parked).toHaveCSS("overflow","hidden");
+ await expect(parked).toHaveCSS("opacity","0");
+ await expect(parked).toHaveCSS("pointer-events","none");
+ const active=page.locator(".nz-name-online:not([data-parked-home] *)");
+ await expect(active).toHaveCount(1);
+ await expect(active).toHaveText("Native QA 11");
+ await expect(active).toBeInViewport();
+ await expect(parked.getByText("Native QA 12",{exact:true})).not.toBeInViewport();
+ await page.goBack();
+ await expect(parked).toHaveCount(0);
+ await expect(page.getByText("Native QA 12",{exact:true})).toBeVisible();
  expect(errors).toEqual([]);expect(forbidden).toEqual([]);
 });

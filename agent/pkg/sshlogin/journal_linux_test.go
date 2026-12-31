@@ -49,7 +49,13 @@ func collectJournalEvents(t *testing.T, c *collector, count, limit int) []Event 
 	deadline := time.Now().Add(5 * time.Second)
 	var got []Event
 	for len(got) < count && time.Now().Before(deadline) {
-		batch, err := c.poll(context.Background(), limit)
+		// A poll may drain only part of the available burst. Stop exactly at
+		// the checkpoint, even when the next poll has a full batch ready.
+		remaining := min(limit, count-len(got))
+		batch, err := c.poll(context.Background(), remaining)
+		if len(batch) > remaining {
+			t.Fatalf("poll returned %d events, limit %d", len(batch), remaining)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

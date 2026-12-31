@@ -56,8 +56,9 @@ export function ServerServicePicker({ sid }: { sid: number }) {
             .catch(() => {
                 if (request === generation.current) setError("暂时无法读取服务设置")
             })
+        const requestEpoch = generation
         return () => {
-            generation.current++
+            requestEpoch.current++
         }
     }, [sid, activated, retry])
     const drag = useServerOrderDrag(

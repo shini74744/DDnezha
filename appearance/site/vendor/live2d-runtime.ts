@@ -167,7 +167,7 @@ scope.style("#waifu-toggle {\n\tbackground-color: #fa0;\n\tborder-radius: 5px;\n
       p = this.modelMatrix.invertTransformY(e);
     return n <= u && u <= s && _ <= p && p <= a;
   }, r.prototype.hitTestSimpleCustom = function (t, i, e, r) {
-    return null !== this.live2DModel && e >= t[0] && e <= i[0] && r <= t[1] && r >= i[1];
+    return null !== this.live2DModel && t != null && i != null && e >= t[0] && e <= i[0] && r <= t[1] && r >= i[1];
   }, o.prototype = new AMotion(), o.EXPRESSION_DEFAULT = "DEFAULT", o.TYPE_SET = 0, o.TYPE_ADD = 1, o.TYPE_MULT = 2, o.loadJson = function (t) {
     var i = new o(),
       e = c.getPlatformManager(),
@@ -4036,10 +4036,6 @@ scope.style("#waifu-toggle {\n\tbackground-color: #fa0;\n\tborder-radius: 5px;\n
                 var n = r.modelSetting.getLayout();
                 null != n.width && r.modelMatrix.setWidth(n.width), null != n.height && r.modelMatrix.setHeight(n.height), null != n.x && r.modelMatrix.setX(n.x), null != n.y && r.modelMatrix.setY(n.y), null != n.center_x && r.modelMatrix.centerX(n.center_x), null != n.center_y && r.modelMatrix.centerY(n.center_y), null != n.top && r.modelMatrix.top(n.top), null != n.bottom && r.modelMatrix.bottom(n.bottom), null != n.left && r.modelMatrix.left(n.left), null != n.right && r.modelMatrix.right(n.right);
               }
-              if (null != r.modelSetting.getHitAreasCustom()) {
-                var s = r.modelSetting.getHitAreasCustom();
-                null != s.head_x && (h.default.hit_areas_custom_head_x = s.head_x), null != s.head_y && (h.default.hit_areas_custom_head_y = s.head_y), null != s.body_x && (h.default.hit_areas_custom_body_x = s.body_x), null != s.body_y && (h.default.hit_areas_custom_body_y = s.body_y);
-              }
               for (var t = 0; t < r.modelSetting.getInitParamNum(); t++) r.live2DModel.setParamFloat(r.modelSetting.getInitParamID(t), r.modelSetting.getInitParamValue(t));
               for (var t = 0; t < r.modelSetting.getInitPartsVisibleNum(); t++) r.live2DModel.setPartsOpacity(r.modelSetting.getInitPartsVisibleID(t), r.modelSetting.getInitPartsVisibleValue(t));
               r.live2DModel.saveParam(), r.preloadMotionGroup(h.default.MOTION_GROUP_IDLE), r.preloadMotionGroup(h.default.MOTION_GROUP_SLEEPY), r.mainMotionManager.stopAllMotions(), r.setUpdating(!1), r.setInitialized(!0), "function" == typeof e && e();
@@ -4104,7 +4100,11 @@ scope.style("#waifu-toggle {\n\tbackground-color: #fa0;\n\tborder-radius: 5px;\n
     }
     return !1;
   }, o.prototype.hitTestCustom = function (t, i, e) {
-    return "head" == t ? this.hitTestSimpleCustom(h.default.hit_areas_custom_head_x, h.default.hit_areas_custom_head_y, i, e) : "body" == t && this.hitTestSimpleCustom(h.default.hit_areas_custom_body_x, h.default.hit_areas_custom_body_y, i, e);
+    // Optional custom hit areas belong to this model only.
+    if (!this.initialized) return false;
+    const areas = this.modelSetting.getHitAreasCustom();
+    if (!areas) return false;
+    return "head" == t ? this.hitTestSimpleCustom(areas.head_x, areas.head_y, i, e) : "body" == t && this.hitTestSimpleCustom(areas.body_x, areas.body_y, i, e);
   };
 }, function (t, i, e) {
   "use strict";
@@ -4213,6 +4213,7 @@ scope.style("#waifu-toggle {\n\tbackground-color: #fa0;\n\tborder-radius: 5px;\n
         if (localStorage.setItem("modelId", t), localStorage.setItem("modelTexturesId", s), o(n, 4e3, 10), this.useCDN) {
           this.modelList || (await this.loadModelList());
           const o = e(this.modelList.models[t]);
+          this.currentModelPath = o;
           loadlive2d("live2d", `${this.cdnPath}model/${o}/index.json`);
         } else loadlive2d("live2d", `${this.apiPath}get/?id=${t}-${s}`), console.log(`Live2D 模型 ${t}-${s} 加载完成`);
       } catch (error) {
@@ -4225,7 +4226,10 @@ scope.style("#waifu-toggle {\n\tbackground-color: #fa0;\n\tborder-radius: 5px;\n
           s = localStorage.getItem("modelTexturesId");
         if (this.useCDN) {
           this.modelList || (await this.loadModelList());
-          const s = e(this.modelList.models[t]);
+          const variants = this.modelList.models[t];
+          const others = Array.isArray(variants) ? variants.filter(path => path !== this.currentModelPath) : [];
+          const s = e(others.length ? others : variants);
+          this.currentModelPath = s;
           loadlive2d("live2d", `${this.cdnPath}model/${s}/index.json`), o("我的新衣服好看嘛？", 4e3, 10);
         } else scope.fetch(`${this.apiPath}rand_textures/?id=${t}-${s}`).then((...args) => scope.active ? (e => e.json())(...args) : undefined).then((...args) => scope.active ? (e => {
           1 !== e.textures.id || 1 !== s && 0 !== s ? this.loadModel(t, e.textures.id, "我的新衣服好看嘛？") : o("我还没有其他衣服呢！", 4e3, 10);

@@ -1,3 +1,8 @@
+// A reserved scrollbar gutter can leave the fixed layout 10px narrower
+// than the root clientWidth. Use the rendered page edge for obstacle gaps.
+export function counterViewportWidth(rootWidth:number, bodyWidth:number) {
+ return bodyWidth > 0 ? Math.min(rootWidth, bodyWidth) : rootWidth;
+}
 export type Obstacle={left:number;right:number;top:number;bottom:number;width:number;height:number};
 export function fitCounter(viewport:number,desiredWidth:number,ratio:number,top:number,preferredLeft:number,obstacles:Obstacle[],desktop:boolean){
  const gap=desktop?12:8,right=Math.min(viewport,preferredLeft+desiredWidth);

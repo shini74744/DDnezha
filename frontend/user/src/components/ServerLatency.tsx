@@ -58,7 +58,7 @@ export default function ServerLatency({serverId}:{serverId:number}){
   <div className="grid min-w-0 grid-cols-2 items-center gap-x-3 gap-y-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]" data-latency-header>
    <div className="col-start-1 col-span-2 row-start-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 pr-24 sm:col-span-1 sm:pr-0">
     <h2 className="text-base font-semibold whitespace-nowrap">地区延迟</h2>
-    <div className="inline-flex rounded-full bg-muted/60 p-1" aria-label="IP 版本">{families.map(f=><button type="button" key={f} aria-pressed={activeFamily===f} onClick={()=>{setFamily(f);setSelected(undefined);setPage(0)}} className={"min-h-8 rounded-full px-2.5 text-xs "+(activeFamily===f?"bg-background shadow-sm":"text-muted-foreground")}>{f}</button>)}</div>
+    <section className="inline-flex rounded-full bg-muted/60 p-1" aria-label="IP 版本">{families.map(f=><button type="button" key={f} aria-pressed={activeFamily===f} onClick={()=>{setFamily(f);setSelected(undefined);setPage(0)}} className={"min-h-8 rounded-full px-2.5 text-xs "+(activeFamily===f?"bg-background shadow-sm":"text-muted-foreground")}>{f}</button>)}</section>
    </div>
    <div className={"col-start-1 row-start-2 flex min-w-0 max-w-full flex-wrap items-center gap-x-6 gap-y-1 text-xs text-muted-foreground sm:col-span-1 sm:row-start-1 sm:col-start-2 sm:justify-self-center "+(summaries.length?"col-span-1":"col-span-2")} data-latency-summary>
     <p className="whitespace-nowrap">TCP · {available.size}/{provinces.size} 地区可用</p>
@@ -66,7 +66,7 @@ export default function ServerLatency({serverId}:{serverId:number}){
    </div>
    {live.can_run&&<Button className="col-start-2 row-start-1 justify-self-end self-start sm:col-start-3" size="sm" variant="outline" disabled={!live.online||running||mutation.isPending||(live.retry_at||0)>Date.now()} onClick={()=>{switchSnapshot(0);mutation.mutate()}}>{!live.online?"节点离线":running?"检测中…":mutation.isPending?"正在开始…":"立即检测"}</Button>}
 
-   <div className="col-start-1 col-span-2 row-start-3 flex min-w-0 flex-wrap gap-1 rounded-2xl bg-muted/60 p-1 w-fit sm:col-span-1 sm:row-start-2" aria-label="运营商筛选">{carriers.map(c=><button key={c} type="button" aria-pressed={carrier===c} onClick={()=>{setCarrier(c);setSelected(undefined);setPage(0)}} className={"min-h-9 rounded-xl px-3 text-sm "+(carrier===c?"bg-background shadow-sm":"text-muted-foreground")}>{c}</button>)}</div>
+   <section className="col-start-1 col-span-2 row-start-3 flex min-w-0 flex-wrap gap-1 rounded-2xl bg-muted/60 p-1 w-fit sm:col-span-1 sm:row-start-2" aria-label="运营商筛选">{carriers.map(c=><button key={c} type="button" aria-pressed={carrier===c} onClick={()=>{setCarrier(c);setSelected(undefined);setPage(0)}} className={"min-h-9 rounded-xl px-3 text-sm "+(carrier===c?"bg-background shadow-sm":"text-muted-foreground")}>{c}</button>)}</section>
    {!!summaries.length&&<div className="col-start-2 row-start-2 min-w-0 w-full sm:col-span-2" data-latency-snapshots>
     <SnapshotTimeline inlineControls label="延迟历史快照">{summaries.map((item,i)=><button key={item.finished_at} type="button" onClick={()=>switchSnapshot(item.finished_at)} aria-pressed={snapshotAt===item.finished_at||(!snapshotAt&&(latest.scheduled_at||0)>0&&latest.finished_at===item.finished_at)} className={"shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-left text-xs max-sm:w-full max-sm:whitespace-normal max-sm:px-2 "+((snapshotAt===item.finished_at||(!snapshotAt&&(latest.scheduled_at||0)>0&&latest.finished_at===item.finished_at))?"border-blue-500 bg-blue-50 dark:bg-blue-950":"")}>
      <span title={"实际完成："+date(item.finished_at)}>{formatDetectionTime(item.scheduled_at||item.finished_at,!!item.scheduled_at)}</span>
@@ -78,7 +78,7 @@ export default function ServerLatency({serverId}:{serverId:number}){
   {snapshotAt>0&&snapshot.isError&&<p role="alert" className="text-sm text-destructive">快照不存在、已过期或暂时无法读取。<button className="ml-2 underline" onClick={()=>void snapshot.refetch()}>重试</button><button className="ml-2 underline" onClick={()=>switchSnapshot(0)}>返回最新</button></p>}
   {mutation.isError&&<p role="alert" className="text-sm text-destructive">未能开始检测，请稍后重试。</p>}
   {running&&<p role="status" className="text-xs text-muted-foreground">检测中 · {live.results.filter(r=>r.phase==="complete").length}/{live.results.length}{snapshotAt?" · 正在查看历史快照":live.latest?" · 下方为上次结果":""}</p>}
-  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2" aria-label="延迟颜色标尺">{[40,80,120,180,240,320].map(v=><div key={v} className="text-center text-[11px] text-muted-foreground"><div className={"mb-1 h-2 rounded-full "+latencyColor(v)}/>{v} ms</div>)}</div>
+  <section className="grid grid-cols-3 sm:grid-cols-6 gap-2" aria-label="延迟颜色标尺">{[40,80,120,180,240,320].map(v=><div key={v} className="text-center text-[11px] text-muted-foreground"><div className={"mb-1 h-2 rounded-full "+latencyColor(v)}/>{v} ms</div>)}</section>
   {data&&!results.length&&<p className="text-sm text-muted-foreground">{snapshotAt?"本次快照没有该 IP 版本的检测记录":"暂无该 IP 版本的检测地址"}</p>}
   <div className="space-y-4">{groups.map(group=>{
    const names=[...new Set(results.filter(r=>r.group===group).map(r=>r.name))];

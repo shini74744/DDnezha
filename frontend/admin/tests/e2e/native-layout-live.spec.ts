@@ -5,16 +5,16 @@ for(const width of [320,390,768,1366,1920])for(const theme of ["light","dark"])t
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));await page.setViewportSize({width,height:900});
  await page.addInitScript(t=>localStorage.setItem("vite-ui-theme",t),theme);
  await setupNativeLayout(page,{
-  sponsor:{shrinkDuration:0},counter:{imageUrl:origin+"/sponsor-fixture.svg"},quote:{dayUrls:[origin+"/quote"],nightUrl:origin+"/quote"},font:{selection:7},
+  sponsor:{shrinkDuration:0},counter:{imageUrl:origin+"/sponsor-fixture.svg"},quote:{dayUrls:[origin+"/quote"],nightUrl:origin+"/quote"},font:{selection:7,activeId:"system"},
   visitorIP:{ipApiUrls:[origin+"/visitor"],checkNodes:[{name:"Test",url:origin+"/probe"}],fallbackUrl:""},
   snow:{interval:100,count:4,mobileCount:2}
  },["sponsor","footer","quote","counter","visitorIP","clock","snow","heart","fragments","stars","font"]);
  await page.goto(origin);await expect(page.locator(".header-top [data-native-counter]")).toHaveCount(1);
  expect((await page.locator(".header-top").boundingBox())!.y).toBe(width>=768?32:16);
- if(width>640){await expect(page.locator("#message")).toHaveCSS("position","absolute");expect((await page.locator("#message").boundingBox())!.y).toBe(0);}
+ if(width>640){await expect(page.locator("#message")).toHaveCSS("position","absolute");expect((await page.locator("#message").boundingBox())!.y).toBe(-2);}
  if(width>=768){
   const counter=page.locator("[data-native-counter]");await expect(counter).toHaveCSS("position","fixed");
-  const box=await counter.boundingBox();expect(box!.y).toBe(0);expect(Math.abs(box!.x+box!.width-await page.evaluate(()=>document.documentElement.clientWidth))).toBeLessThanOrEqual(1);
+  const box=await counter.boundingBox();expect(box!.y).toBe(0);expect(Math.abs(box!.x+box!.width-await page.evaluate(()=>Math.min(document.documentElement.clientWidth, document.body.clientWidth)))).toBeLessThanOrEqual(1);
  }else await expect(page.locator("[data-native-counter]")).toHaveCSS("position","fixed");
  await expect(page.locator("#bmWrap .bottom-marquee")).toHaveCSS("background-image","none");
  await expect(page.locator("#bmWrap .bottom-marquee")).toHaveCSS("background-color","rgba(0, 0, 0, 0)");

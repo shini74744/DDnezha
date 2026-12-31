@@ -18,7 +18,7 @@ export default function GroupSwitch({ tabs, currentTab, setCurrentTab }: {
 }) {
 	const { t } = useTranslation();
 	const groups = useMemo(() => tabs.filter(tab => tab !== "All"), [tabs]);
-	const rootRef = useRef<HTMLDivElement>(null);
+	const rootRef = useRef<HTMLFieldSetElement>(null);
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
@@ -37,21 +37,21 @@ export default function GroupSwitch({ tabs, currentTab, setCurrentTab }: {
 	// Measure natural text width but cap long names; the menu retains their full text.
 	useLayoutEffect(() => {
 		const root = rootRef.current, track = containerRef.current;
-		if (!root || !track) return;
+		if (!groups.length || !root || !track) return;
 		const labels = [...track.querySelectorAll<HTMLElement>("[data-group-name]")];
 		const update = () => {
 			const width = Math.min(96, Math.max(44, ...labels.map(el => Math.ceil(el.scrollWidth) + 18)));
 			root.style.setProperty("--group-tab-width", width + "px");
 		};
 		const observer = new ResizeObserver(update);
-		labels.forEach(el => observer.observe(el));
+		for (const el of labels) observer.observe(el);
 		update();
 		return () => observer.disconnect();
 	}, [groups, containerRef]);
 
 	useEffect(() => {
 		const root = rootRef.current, container = scrollRef.current;
-		if (!root || !container) return;
+		if (!groups.length || !root || !container) return;
 		const onWheel = (event: WheelEvent) => {
 			if (event.ctrlKey || container.scrollWidth <= container.clientWidth) return;
 			const raw = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
@@ -72,10 +72,15 @@ export default function GroupSwitch({ tabs, currentTab, setCurrentTab }: {
 		else container.scrollLeft = left;
 	}, [currentTab, groups, itemRefs]);
 
-	useEffect(() => { setMenuOpen(false); }, [currentTab, tabs.length]);
+	const menuScope = JSON.stringify([currentTab, tabs.length]);
+ const [previousMenuScope, setMenuScope] = useState(menuScope);
+ if (previousMenuScope !== menuScope) {
+  setMenuScope(menuScope);
+  setMenuOpen(false);
+ }
 	if (!groups.length) return null;
 	return (
-		<div ref={rootRef} data-group-switch="" role="group"
+		<fieldset ref={rootRef} data-group-switch=""
 			aria-label={t("group.label", { defaultValue: "服务器分组" })}
 			style={{ "--group-visible-count": Math.min(3, groups.length) } as CSSProperties}
 			className={cn("relative flex min-w-0 max-w-full items-center gap-0.5 rounded-full bg-stone-100 p-[2px] ring-1 ring-inset ring-black/[0.04] dark:bg-stone-800 dark:ring-white/[0.06]",
@@ -122,6 +127,6 @@ export default function GroupSwitch({ tabs, currentTab, setCurrentTab }: {
 					</button>)}
 				</div>
 			</div>
-		</div>
+		</fieldset>
 	);
 }

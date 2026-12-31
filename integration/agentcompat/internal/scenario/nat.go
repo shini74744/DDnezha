@@ -88,7 +88,7 @@ func (NAT) Run(ctx context.Context, input NATInput) (result Result, runErr error
 	if err != nil {
 		return finishNAT(assertions, err)
 	}
-	agentInstance, err = agent.Start(ctx, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: dashboardInstance.AgentSecret(), UUID: "00000000-0000-0000-0000-000000000114"})
+	agentInstance, err = agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint()})
 	if err != nil {
 		return finishNAT(assertions, err)
 	}

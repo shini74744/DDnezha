@@ -241,21 +241,13 @@ for (const theme of ["default", "doraemon"])
         await page.locator("[data-statistics-view]").scrollIntoViewIfNeeded()
         await page.screenshot({ path: "test-results/statistics-dark-" + theme + ".png" })
         await page.getByRole("button", { name: "选择统计视图", exact: true }).click()
-        expect(
-            await page.getByRole("menu").evaluate((e) => {
-                const probe = document.createElement("div")
-                probe.className = "dark:bg-stone-900/95"
-                document.body.append(probe)
-                const same =
-                    getComputedStyle(e).backgroundColor === getComputedStyle(probe).backgroundColor
-                probe.remove()
-                return same
-            }),
-        ).toBe(true)
+        // Both themes share the dark overview surface with the sort menu.
+        await expect(page.locator("html")).toHaveClass(/\bdark\b/)
+        await expect(page.getByRole("menu")).toHaveCSS("background-color", "rgba(24, 24, 27, 0.84)")
         await expect(page.getByRole("menu")).toHaveCSS("opacity", "1")
         await page.screenshot({
             path:
-                "/tmp/ddnezha-build/qa-statistics-toggle-20261005/statistics-dark-menu-" +
+                test.info().outputPath() + "/statistics-dark-menu-" +
                 theme +
                 ".png",
         })
@@ -278,7 +270,10 @@ for (const theme of ["default", "doraemon"])
             await expect(menu).toBeVisible()
             const b = await menu.boundingBox()
             expect(b!.width).toBeLessThanOrEqual(140)
-            expect(b!.height).toBeLessThanOrEqual(110)
+            // Three 44px touch targets plus padding, margins and the menu border.
+            expect(b!.height).toBeLessThanOrEqual(3 * 44 + 20)
+            expect(b!.y).toBeGreaterThanOrEqual(0)
+            expect(b!.y + b!.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1)
             await expect(menu.getByRole("menuitemradio")).toHaveCount(3)
             for (const item of await menu.getByRole("menuitemradio").all())
                 await expect(item).toHaveCSS("min-height", "44px")
@@ -336,7 +331,7 @@ test.describe("statistics menu scroll stability", () => {
                 expect(before.viewport).toBeLessThan(width) // A real, non-overlay scrollbar is present.
                 await page.screenshot({
                     path:
-                        "/tmp/ddnezha-build/qa-statistics-scroll-20261005/" +
+                        test.info().outputPath() + "/" +
                         theme +
                         "-" +
                         width +
@@ -352,7 +347,7 @@ test.describe("statistics menu scroll stability", () => {
                     if (i === 0)
                         await page.screenshot({
                             path:
-                                "/tmp/ddnezha-build/qa-statistics-scroll-20261005/" +
+                                test.info().outputPath() + "/" +
                                 theme +
                                 "-" +
                                 width +
@@ -487,7 +482,18 @@ test.describe("sort menu scroll stability", () => {
                     await expect(trigger).toHaveText("默认")
                     await trigger.click()
                     await expect(menu).toBeVisible()
-                    await page.mouse.move(width - 30, 800)
+                    // On narrow screens the open menu extends to the bottom of the viewport.
+                    const menuBox = (await menu.boundingBox())!
+                    if (await menu.evaluate(el => el.scrollHeight > el.clientHeight)) {
+                        await menu.evaluate(el => { el.scrollTop = 0 })
+                        await page.mouse.move(menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2)
+                        await page.mouse.wheel(0, 90)
+                        await expect.poll(() => menu.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+                        expect(await page.evaluate(() => scrollY)).toBe(before.scrollY)
+                    }
+                    const outsideX = menuBox.x > 10 ? 4 : before.viewport - 4
+                    expect(await menu.evaluate((el, x) => el.contains(document.elementFromPoint(x, 800)), outsideX)).toBe(false)
+                    await page.mouse.move(outsideX, 800)
                     await page.mouse.wheel(0, 180)
                     await expect
                         .poll(() => page.evaluate(() => scrollY))
@@ -527,11 +533,18 @@ test.describe("sort menu scroll stability", () => {
                     const menu = page.locator(".server-sort-menu")
                     await trigger.tap()
                     await expect(menu).toBeVisible()
-                    await expect(menu.getByRole("menuitemradio")).toHaveCount(11)
+                    const options = menu.getByRole("menuitemradio")
+                    await expect(options).toHaveCount(13)
+                    await expect(options).toHaveText([
+                        "默认", "名称", "运行时间", "系统", "CPU", "内存", "磁盘",
+                        "TCP 连接数", "UDP 连接数", "上传", "下载", "上传总量", "下载总量",
+                    ])
                     const box = await menu.boundingBox()
                     expect(box!.x).toBeGreaterThanOrEqual(0)
                     expect(box!.x + box!.width).toBeLessThanOrEqual(width)
-                    expect(box!.height).toBeLessThanOrEqual(512)
+                    expect(box!.y).toBeGreaterThanOrEqual(-1)
+                    expect(box!.y + box!.height).toBeLessThanOrEqual(741)
+                    await expect(menu).toHaveCSS("overflow-y", "auto")
                     await expect(menu.getByRole("menuitemradio").first()).toHaveCSS(
                         "min-height",
                         "44px",

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @source "../../../appearance/admin/components/LogoChoicePicker.tsx";
+@source "../../../appearance/admin/components/AppearancePreview.tsx";
 @source "../../../appearance/admin/components/snow-settings.tsx";
 @source "../../../appearance/admin/components/media-timeout.tsx";
 @plugin "tailwindcss-animate";

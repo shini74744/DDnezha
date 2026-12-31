@@ -60,7 +60,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const navigate = useNavigate()
 
     useEffect(() => {
-        if (!profile || loading) return
+        if (profile?.id == null || loading) return
         let active = true
         let checking = false
         const endSession = (backendAccess?: "required" | "blocked", broadcast = true) => {
@@ -116,7 +116,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }, [profile?.id, loading, navigate, setProfile])
 
     useEffect(() => {
-        if (!loading && profile && !loggingOut) return startSessionRenewal()
+        if (!loading && profile?.id != null && !loggingOut) return startSessionRenewal()
     }, [loading, profile?.id, loggingOut])
 
     const login = useCallback(
@@ -211,8 +211,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     )
     // Isolate each login's SWR cache. Late responses from an expired login can
     // only update its abandoned cache, never the next user's session.
-    const cache = useMemo(() => new Map(), [profile?.id])
-    const swr = useMemo(() => ({ provider: () => cache }), [cache])
+    const swr = useMemo(() => ({ provider: () => new Map() }), [])
     return <AuthContext.Provider value={value}><SWRConfig key={profile?.id ?? "guest"} value={swr}>{children}</SWRConfig></AuthContext.Provider>
 }
 

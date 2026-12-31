@@ -334,7 +334,16 @@ func TestAccessBrowserFixture(t *testing.T) {
 	}
 	installBackendTest(t)
 	router := gin.New()
-	router.Use(func(c *gin.Context) { c.Set(model.CtxKeyRealIPStr, "127.0.0.1"); c.Next() })
+	router.Use(func(c *gin.Context) {
+		// Isolate the deliberate lockout in the opt-in loopback fixture. Other
+		// browser tests must still see the password form after that test runs.
+		ip := "127.0.0.1"
+		if c.GetHeader("X-DDnezha-Test-Case") == "lockout" {
+			ip = "127.0.0.2"
+		}
+		c.Set(model.CtxKeyRealIPStr, ip)
+		c.Next()
+	})
 	router.POST("/api/v1/backend-auth", backendPasswordLogin)
 	router.POST("/api/v1/frontend-auth", frontendPasswordLogin)
 	registerAccessSky(router)

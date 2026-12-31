@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { speedColor, type SpeedDirection } from "@appearance/site/speed-color";
-import { useDoraFeature } from "./Appearance";
+import { useDoraFeature } from "./AppearanceProvider";
 
 export function useDoraRateColor() {
  const enabled = useDoraFeature("speedColor");

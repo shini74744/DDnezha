@@ -1,6 +1,6 @@
 import { speedEffect } from "@appearance/site/speed-effect";
 import type { SpeedDirection } from "@appearance/site/speed-color";
-import { useDoraFeature } from "./Appearance";
+import { useDoraFeature } from "./AppearanceProvider";
 import "@appearance/site/rate.css";
 import "./rate-effects.css";
 

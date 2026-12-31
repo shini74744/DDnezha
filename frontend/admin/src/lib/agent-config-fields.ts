@@ -250,7 +250,9 @@ export function buildAgentConfigPatch(draft: ConfigDraft) {
             }
             const names = raw.map((row) => row.name.trim())
             if (
-                names.some((name) => !name || /[\s\x00-\x1f]/.test(name)) ||
+                names.some(
+                    (name) => !name || /\s/.test(name) || Array.from(name).some((ch) => ch.charCodeAt(0) < 32),
+                ) ||
                 new Set(names).size !== names.length ||
                 raw.some((row) => typeof row.enabled !== "boolean")
             ) {

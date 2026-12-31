@@ -273,7 +273,7 @@
     content: "";
     display: inline-block;
     height: 0.72em;
-    height: 1cap;
+    @supports (height: 1cap) { height: 1cap; }
     vertical-align: baseline;
   }
 }

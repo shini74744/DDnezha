@@ -20,8 +20,8 @@ const initial = () => ({
 for (const width of [1440, 390, 320])
     test("return-route settings preserve changes and save " + width, async ({ page }, info) => {
         await page.setViewportSize({ width, height: 900 })
-        let state = initial(),
-            saves: any[] = []
+        let state = initial()
+        const saves: any[] = []
         let conflict = false
         await page.route("**/api/v1/**", (r) => {
             const path = new URL(r.request().url()).pathname
@@ -29,6 +29,8 @@ for (const width of [1440, 390, 320])
             if (path === "/api/v1/profile") data = { id: 1, username: "admin", role: 0 }
             if (path === "/api/v1/setting")
                 data = { config: { site_name: "QA", language: "zh-CN" }, version: "qa" }
+            if (path === "/api/v1/setting/latency")
+                data = { revision: "r1", enabled: false, interval_hours: 6, retention_days: 1, targets: [] }
             if (path === "/api/v1/setting/connectivity")
                 data = { revision: "r1", items: [], defaults: [], max_targets: 150 }
             if (path.endsWith("/automation"))

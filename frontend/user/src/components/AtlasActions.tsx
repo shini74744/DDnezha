@@ -224,9 +224,9 @@ export function AtlasActions({
 									onChange={(e) => setColor(e.target.value)}
 								/>
 							</label>
-							<div
+							<fieldset
 								className="atlas-swatches"
-								role="group"
+
 								aria-label="预设连线颜色"
 							>
 								<datalist id={paletteId}>
@@ -253,7 +253,7 @@ export function AtlasActions({
 										</button>
 									);
 								})}
-							</div>
+							</fieldset>
 							<button onClick={() => act(() => wire(color))}>应用颜色</button>
 							<button
 								disabled={!line.color}

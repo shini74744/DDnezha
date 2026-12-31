@@ -45,19 +45,22 @@ for (const theme of ["default", "doraemon"])
                 await expect(bars).toHaveCount(values.length)
                 await expect.poll(() => bars.evaluateAll(nodes => nodes.map(e => getComputedStyle(e).color).filter(Boolean).length)).toBe(values.length)
                 const actual = await bars.evaluateAll(nodes => nodes.map(e => ({
-                    color: getComputedStyle(e).color,
-                    fill: getComputedStyle(e.firstElementChild!).backgroundColor,
-                    transform: (e.firstElementChild as HTMLElement).style.transform,
+                    fill: getComputedStyle(e.querySelector("[data-progress-fill]")!).fill,
+                    percent: Number(e.getAttribute("aria-valuenow")),
+                    width: (e.querySelector("[data-progress-fill]") as SVGRectElement).style.width,
+                    saturation: getComputedStyle(e).getPropertyValue("--usage-saturation").trim() || "75%",
+                    lightness: getComputedStyle(e).getPropertyValue("--usage-lightness").trim() || "45%",
                 })))
-                const expected = await page.evaluate(values => values.map(value => {
+                const expected = await page.evaluate(items => items.map(({percent, saturation, lightness}) => {
                     const e = document.createElement("div")
-                    e.style.color = `hsl(${value * 1.2} 70% 45%)`
-                    return { color: e.style.color, transform: `translateX(-${100-value}%)` }
-                }), values)
+                    e.style.color = `hsl(${percent * 1.2} ${saturation} ${lightness})`
+                    return e.style.color
+                }), actual)
+                expect(actual.map(item => item.percent).sort((a,b) => b-a)).toEqual(values)
                 expect(new Set(actual.map(item => item.fill)).size, JSON.stringify(actual)).toBe(values.length)
-                for (const item of actual) {
-                    expect(item.fill).toBe(item.color)
-                    expect(expected).toContainEqual({ color: item.color, transform: item.transform })
+                for (const [i, item] of actual.entries()) {
+                    expect(item.fill).toBe(expected[i])
+                    expect(item.width).toBe(item.percent + "%")
                 }
                 expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
                 await page.screenshot({ path: info.outputPath("expiry-colors.png") })

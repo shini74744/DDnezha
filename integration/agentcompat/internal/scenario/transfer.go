@@ -58,11 +58,9 @@ func (Transfer) RunWithEvidence(ctx context.Context, input TransferInput) (resul
 		}
 	}()
 
-	agentInstance, err = agent.Start(ctx, agent.AgentStartConfig{
+	agentInstance, err = agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{
 		SourceDir: input.Paths.AgentSource().String(),
 		Endpoint:  dashboardInstance.Endpoint(),
-		Secret:    dashboardInstance.AgentSecret(),
-		UUID:      "00000000-0000-0000-0000-000000000216",
 	})
 	if err != nil {
 		result, runErr = transferFinish(assertions, err)

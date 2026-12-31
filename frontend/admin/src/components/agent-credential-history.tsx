@@ -73,15 +73,16 @@ export function AgentCredentialHistory({
     useEffect(() => {
         viewEpoch.current++
         setRevealed(null)
+        const requestEpoch = viewEpoch
         return () => {
-            viewEpoch.current++
+            requestEpoch.current++
         }
     }, [open, page])
     useEffect(() => {
         setRevealed((pair) =>
             !loadError &&
             pair &&
-            rows.some((row) => row.uuid === pair.uuid && row.version === pair.version)
+            data?.value?.some((row) => row.uuid === pair.uuid && row.version === pair.version)
                 ? pair
                 : null,
         )

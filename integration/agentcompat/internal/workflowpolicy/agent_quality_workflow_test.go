@@ -5,6 +5,7 @@ package workflowpolicy_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nezhahq/nezha/integration/agentcompat/internal/testpaths"
@@ -45,7 +46,63 @@ type agentQualityStep struct {
 	Run string `yaml:"run"`
 }
 
+// The bundled Agent is built and tested by the dashboard repository. Pick by
+// source identity, never by file existence: a missing workflow must still fail.
+func bundledAgent(t *testing.T) bool {
+	t.Helper()
+	root := repositoryRoot(t)
+	source, err := testpaths.AgentSource(root)
+	require.NoError(t, err)
+	return source == filepath.Join(root, "agent")
+}
+
+func verifyBundledAgentWorkflow(t *testing.T) {
+	t.Helper()
+	root := repositoryRoot(t)
+	data, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "agent-release.yml"))
+	require.NoError(t, err)
+	var workflow struct {
+		Flow     qualityWorkflow `yaml:",inline"`
+		Defaults struct {
+			Run struct {
+				Directory string `yaml:"working-directory"`
+			} `yaml:"run"`
+		} `yaml:"defaults"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &workflow))
+	require.Equal(t, "agent", workflow.Defaults.Run.Directory)
+	require.Contains(t, workflow.Flow.Triggers.Push.Branches, "main")
+	require.Contains(t, workflow.Flow.Triggers.PullRequest.Branches, "main")
+	require.Equal(t, map[string]string{"contents": "read"}, workflow.Flow.Permissions)
+	testJob := workflow.Flow.Jobs["test"]
+	require.ElementsMatch(t, []string{"ubuntu-latest", "windows-latest", "macos-latest"}, testJob.Strategy.Matrix.OS)
+	require.Equal(t, "${{ matrix.os }}", testJob.RunsOn)
+	require.NotEmpty(t, testJob.Steps)
+	checkout := testJob.Steps[0]
+	requireActionRepository(t, checkout.Uses, "actions/checkout")
+	require.Empty(t, checkout.With.Repository)
+	require.Empty(t, checkout.With.Ref)
+	require.NotNil(t, checkout.With.PersistCredentials)
+	require.False(t, *checkout.With.PersistCredentials)
+	tests := testJob.stepNamed(t, "Tests and vet")
+	require.Equal(t, "go test -mod=readonly ./...\ngo vet -mod=readonly ./...", strings.TrimSpace(tests.Run))
+	require.Contains(t, testJob.stepNamed(t, "Race tests and installer safety").Run, "go test -mod=readonly -race ./...")
+	require.Contains(t, testJob.stepNamed(t, "Build two native lifecycle versions").Run, "./cmd/agent")
+	var doc yaml.Node
+	require.NoError(t, yaml.Unmarshal(data, &doc))
+	build := mappingNodeValue(mappingNodeValue(doc.Content[0], "jobs"), "build")
+	require.NotNil(t, build)
+	needs := mappingNodeValue(build, "needs")
+	require.NotNil(t, needs)
+	require.Equal(t, "test", needs.Value)
+	require.NotEmpty(t, workflow.Flow.Jobs["build"].stepNamed(t, "Build checked release package").Run)
+}
+
 func TestPolicy_AgentQualityWorkflow(t *testing.T) {
+	if bundledAgent(t) {
+		verifyBundledAgentWorkflow(t)
+		return
+	}
 	// Given
 	path := agentWorkflowPath(t)
 	data, err := os.ReadFile(path)

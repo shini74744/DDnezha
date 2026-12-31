@@ -36,7 +36,7 @@ for(const width of [390,1366])test("reset day help is collapsed behind question 
  await page.route("**/api/v1/**",r=>{const p=new URL(r.request().url()).pathname;let data:any=[];if(p==="/api/v1/profile")data={id:1,username:"admin",role:0};if(p==="/api/v1/setting")data={config:{site_name:"验证",language:"zh-CN"},version:"test"};if(p==="/api/v1/server")data=[server];return r.fulfill({json:{success:true,data}})});
  await page.goto("/dashboard");await page.getByRole("button",{name:"编辑服务器",exact:true}).click();const dialog=page.getByRole("dialog");
  await expect(dialog.getByLabel("标签名称 1",{exact:true})).not.toHaveAttribute("placeholder");await expect(dialog.getByLabel("标签网址 1",{exact:true})).not.toHaveAttribute("placeholder");
- const help=page.getByText(/每月该日北京时间 00:00 开始新周期/);await expect(help).toHaveCount(0);
+ const help=page.getByText(/每月在所选日期的北京时间 00:00 开始新的流量统计/);await expect(help).toHaveCount(0);
  await dialog.getByRole("button",{name:"流量重置日说明",exact:true}).click();await expect(help).toBeVisible();
  await page.screenshot({path:"test-results/reset-day-help-"+width+".png"});
  await page.keyboard.press("Escape");await expect(help).toHaveCount(0);

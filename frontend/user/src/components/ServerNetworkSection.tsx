@@ -1,4 +1,5 @@
-import { memo, Suspense, useEffect, useRef, useState } from "react";
+import { NetworkPanelActive } from "@/context/network-panel-active";
+import { memo, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { fetchSetting } from "@/lib/nezha-api";
@@ -11,10 +12,15 @@ import { PreloadedNetworkChart as NetworkChart } from "@/lib/detail-modules";
 // Fetching starts on detail entry. Build the combined page's history table and
 // SVG when the section approaches the viewport; keep its filters once mounted.
 function NetworkHistoryView({ serverId, standalone }: { serverId: number; standalone: boolean }) {
+ const active = useContext(NetworkPanelActive);
  const marker = useRef<HTMLDivElement>(null);
- const [near, setNear] = useState(false);
+ const [near, setNear] = useState(standalone);
  useEffect(() => {
-  if (standalone || near || !marker.current) return;
+  if (!active) return;
+  // Once the standalone view is open, merging must not replace the live
+  // chart with a placeholder and discard its selected monitors.
+  if (standalone) { setNear(true); return; }
+  if (near || !marker.current) return;
   const el = marker.current;
   if (typeof IntersectionObserver === "undefined" || el.getBoundingClientRect().top <= window.innerHeight + 96) {
    setNear(true);
@@ -25,9 +31,9 @@ function NetworkHistoryView({ serverId, standalone }: { serverId: number; standa
   }, { rootMargin: "96px 0px" });
   observer.observe(el);
   return () => observer.disconnect();
- }, [standalone, near]);
+ }, [active, standalone, near]);
  return standalone || near
-  ? <Suspense fallback={<DetailSectionLoading />}><NetworkChart server_id={serverId} show /></Suspense>
+  ? <Suspense fallback={<DetailSectionLoading />}><NetworkChart server_id={serverId} show={active} /></Suspense>
   : <div ref={marker}><DetailSectionLoading /></div>;
 }
 
@@ -37,9 +43,11 @@ function ServerNetworkSection({
 	server_id, standalone,
 }: { server_id: number; standalone: boolean }) {
 	const { t } = useTranslation();
+	const active = useContext(NetworkPanelActive);
 	const { data } = useQuery({
 		queryKey: ["setting"],
 		queryFn: fetchSetting,
+		enabled: active,
 		// The detail shell already observes settings; tab mounts must not start a duplicate refresh.
 		refetchOnMount: false,
 		refetchOnWindowFocus: true,

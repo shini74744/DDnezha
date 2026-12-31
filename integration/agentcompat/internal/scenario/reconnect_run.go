@@ -44,11 +44,11 @@ func (Reconnect) RunWithEvidence(ctx context.Context, input ReconnectInput) (res
 		result.Assertions = assertions.Results()
 	}()
 
-	const agentUUID = "00000000-0000-0000-0000-000000000217"
-	agentInstance, err = agent.Start(ctx, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: dashboardInstance.AgentSecret(), UUID: agentUUID})
+	agentInstance, err = agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint()})
 	if err != nil {
 		return reconnectFinish(assertions, err, reconnectEvidence)
 	}
+	agentUUID := agentInstance.UUID()
 	agentRoot = agentInstance.WorkspaceRoot()
 	if err := dashboardInstance.WaitForReceiptAccepted(ctx); err != nil {
 		return reconnectFinish(assertions, err, reconnectEvidence)

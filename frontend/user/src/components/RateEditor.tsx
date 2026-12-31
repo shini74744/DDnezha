@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useScopedState } from "@/hooks/use-scoped-state";
 import { SlidersHorizontal, X, Save, Download } from "lucide-react";
 import { fields, stages } from "./rate-editor-model";
 import type { Editor } from "./rate-editor-model";
@@ -22,8 +22,7 @@ export function EditorButton({ editor: e }: { editor: Editor }) {
 }
 function Control({ f, e }: { f: (typeof fields)[number]; e: Editor }) {
   const v = e.layout[f.key];
-  const [draft, setDraft] = useState(String(v));
-  useEffect(() => setDraft(String(v)), [v, e.device, e.stage.id]);
+  const [draft, setDraft] = useScopedState(JSON.stringify([e.device, e.stage.id, v]), String(v));
   const label = (f.key.startsWith("total") ? "累计流量" : "实时速率") + f.label;
   return (
     <div className="re-control">
@@ -89,7 +88,7 @@ export function RateEditor({ editor: e }: { editor: Editor }) {
           <X size={17} />
         </button>
       </header>
-      <div className="re-stage" aria-label="预览速率阶段">
+      <section className="re-stage" aria-label="预览速率阶段">
         {stages.map((s, i) => (
           <button
             type="button"
@@ -107,7 +106,7 @@ export function RateEditor({ editor: e }: { editor: Editor }) {
         >
           实测速率
         </button>
-      </div>
+      </section>
       <p className="re-help">
         {e.mode === "live"
           ? "按上下行较高的一档取布局，当前为" + e.stage.label

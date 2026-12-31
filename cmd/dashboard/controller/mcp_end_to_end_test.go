@@ -396,9 +396,23 @@ func TestE2E_DownloadUploadURL_100MiB(t *testing.T) {
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	require.Equal(t, 200, resp.StatusCode)
-	body, _ := io.ReadAll(resp.Body)
-	require.Equal(t, len(want), len(body), "100MiB body length mismatch")
-	require.True(t, bytes.Equal(want, body), "100MiB body content mismatch")
+	// Compare every byte without retaining an additional response-sized buffer
+	// (especially costly with the race detector's shadow memory).
+	checkContents := func(r io.Reader) {
+		t.Helper()
+		buf := make([]byte, 64*1024)
+		for offset := 0; offset < len(want); {
+			n := min(len(buf), len(want)-offset)
+			_, err := io.ReadFull(r, buf[:n])
+			require.NoError(t, err, "short transfer at byte %d", offset)
+			require.True(t, bytes.Equal(want[offset:offset+n], buf[:n]), "content mismatch in block at byte %d", offset)
+			offset += n
+		}
+		n, err := io.ReadFull(r, buf[:1])
+		require.Zero(t, n, "extra bytes after expected payload")
+		require.ErrorIs(t, err, io.EOF)
+	}
+	checkContents(resp.Body)
 
 	upPath := filepath.Join(dir, "up.bin")
 	env = e2eCall(t, ts, tok, "tools/call", "fs.upload_url", map[string]any{
@@ -414,9 +428,10 @@ func TestE2E_DownloadUploadURL_100MiB(t *testing.T) {
 	require.NoError(t, err)
 	defer upResp.Body.Close()
 	require.Equal(t, 200, upResp.StatusCode)
-	got, _ := os.ReadFile(upPath)
-	require.Equal(t, len(want), len(got))
-	require.True(t, bytes.Equal(want, got))
+	got, err := os.Open(upPath)
+	require.NoError(t, err)
+	defer got.Close()
+	checkContents(got)
 }
 
 func TestE2E_AuditRowsAreWritten(t *testing.T) {

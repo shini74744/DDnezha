@@ -34,6 +34,8 @@ test("hover pauses stay; native sponsor fades and route changes remount once",as
 });
 for(const width of [320,390,454,640])test("mobile sponsor remains attached to footer through rapid flings "+width,async({page},info)=>{
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));await page.setViewportSize({width,height:844});await setupNativeLayout(page);await page.goto(origin);
+ // The footer can render before the socket fills the list. Wait for a scrollable page.
+ await expect(page.locator("[data-server-card]")).toHaveCount(24);
  const wrap=page.locator("#bmWrap");await expect(page.locator("[data-footer-region] #bmWrap")).toHaveCount(1);await expect(wrap).toHaveCSS("position","relative");
  await expect(page.locator(".nz-brand-footer svg.nz-footer-icon")).toHaveCount(1);
  const measure=()=>page.evaluate(()=>{

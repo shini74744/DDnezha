@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/nezhahq/nezha/integration/agentcompat/internal/workspace"
 )
@@ -24,6 +26,9 @@ func (agent *Agent) prepareFixture(ctx context.Context, config AgentStartConfig)
 		return err
 	}
 	if err := agent.prepareBinary(ctx, config); err != nil {
+		return err
+	}
+	if err := agent.stageInstallation(); err != nil {
 		return err
 	}
 	if err := agent.grantWorkspaceOwnership(config); err != nil {
@@ -93,6 +98,34 @@ func (agent *Agent) prepareBinary(ctx context.Context, config AgentStartConfig) 
 	return nil
 }
 
+// stageInstallation gives each fixture the same layout as an installed Agent.
+// A prepared build is shared by inode and never chowned with the per-node
+// payload. Standalone fixtures own a private copy.
+func (agent *Agent) stageInstallation() error {
+	dir := filepath.Dir(agent.configPath)
+	agent.executablePath = filepath.Join(dir, "DDnezha")
+	if agent.releaseBinary != nil {
+		if err := os.Link(agent.binaryPath, agent.executablePath); err != nil {
+			return fmt.Errorf("link prepared test agent: %w", err)
+		}
+		return os.WriteFile(filepath.Join(dir, ".DDnezha-owned"), []byte("DDnezha\n"), 0600)
+	}
+	src, err := os.Open(agent.binaryPath)
+	if err != nil {
+		return fmt.Errorf("open fixture binary: %w", err)
+	}
+	defer src.Close()
+	out, err := os.OpenFile(agent.executablePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+	if err != nil {
+		return fmt.Errorf("stage fixture binary: %w", err)
+	}
+	_, copyErr := io.Copy(out, src)
+	if err := errors.Join(copyErr, out.Close()); err != nil {
+		return fmt.Errorf("copy fixture binary: %w", err)
+	}
+	return os.WriteFile(filepath.Join(dir, ".DDnezha-owned"), []byte("DDnezha\n"), 0600)
+}
+
 func (agent *Agent) grantWorkspaceOwnership(config AgentStartConfig) error {
 	if config.Credential == nil {
 		return nil
@@ -109,6 +142,9 @@ func (agent *Agent) grantWorkspaceOwnership(config AgentStartConfig) error {
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
 			return fmt.Errorf("agent workspace symlink is not allowed: %s", path)
+		}
+		if config.PreparedBinary != nil && filepath.Join(agent.workspace.Root(), path) == agent.executablePath {
+			return nil
 		}
 		paths = append(paths, path)
 		return nil
@@ -132,6 +168,11 @@ func (agent *Agent) grantWorkspaceOwnership(config AgentStartConfig) error {
 
 func (agent *Agent) prepareEnvironment(config AgentStartConfig) {
 	environment := filteredEnvironment()
+	// The service logger may go to the system journal. Capture transport
+	// warnings on stderr for the fixture that verifies TLS rejection.
+	if config.TLS && config.Debug {
+		environment = append(environment, "GRPC_GO_LOG_SEVERITY_LEVEL=warning")
+	}
 	if config.FMObserverRunID != "" {
 		environment = append(environment, "AGENTCOMPAT_FM_OBSERVER_SOCKET="+agent.fmObserverPath, "AGENTCOMPAT_FM_OBSERVER_RUN_ID="+config.FMObserverRunID)
 	}

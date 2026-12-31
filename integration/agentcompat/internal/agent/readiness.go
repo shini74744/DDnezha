@@ -95,11 +95,7 @@ func (agent *Agent) WaitReadyEventDriven(ctx context.Context, dashboardInstance 
 	if err != nil {
 		return Readiness{}, fmt.Errorf("agent info2 readiness: %w", err)
 	}
-	readiness, err := agent.probeReadinessForServer(ctx, dashboardInstance.Clients().MCP, serverID)
-	if err != nil {
-		return Readiness{}, err
-	}
-	return readiness, nil
+	return agent.waitForTaskStream(ctx, dashboardInstance.Clients().MCP, serverID)
 }
 
 func (agent *Agent) WaitReadyEventDrivenWithClient(ctx context.Context, dashboardInstance *dashboard.Dashboard, mcpClient *client.Client) (Readiness, error) {
@@ -107,7 +103,36 @@ func (agent *Agent) WaitReadyEventDrivenWithClient(ctx context.Context, dashboar
 	if err != nil {
 		return Readiness{}, fmt.Errorf("agent info2 readiness: %w", err)
 	}
-	return agent.probeReadinessForServer(ctx, mcpClient, serverID)
+	return agent.waitForTaskStream(ctx, mcpClient, serverID)
+}
+
+// An Info2 state receipt can precede the task stream. Only the read-only
+// readiness probe can retry this exact reply; never retry a command with an
+// unknown outcome, an identity mismatch, or a failed authorization.
+func (agent *Agent) waitForTaskStream(ctx context.Context, mcpClient *client.Client, serverID uint64) (Readiness, error) {
+	deadline, cancel := context.WithTimeout(ctx, readinessBudget)
+	defer cancel()
+	return waitTaskProbe(deadline, func() (Readiness, error) {
+		return agent.probeReadinessForServer(deadline, mcpClient, serverID)
+	})
+}
+
+func waitTaskProbe(ctx context.Context, probe func() (Readiness, error)) (Readiness, error) {
+	for delay := 250 * time.Millisecond; ; delay = min(2*delay, 2*time.Second) {
+		if err := ctx.Err(); err != nil {
+			return Readiness{}, err
+		}
+		ready, err := probe()
+		var failure *client.ToolFailure
+		if !errors.As(err, &failure) || failure.Message != "agent offline" {
+			return ready, err
+		}
+		select {
+		case <-ctx.Done():
+			return Readiness{}, errors.Join(err, ctx.Err())
+		case <-time.After(delay):
+		}
+	}
 }
 
 func (agent *Agent) probeReadinessForServer(ctx context.Context, mcpClient *client.Client, serverID uint64) (Readiness, error) {

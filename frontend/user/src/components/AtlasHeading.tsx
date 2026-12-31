@@ -110,11 +110,13 @@ export default function AtlasHeading({
 				data-atlas-level={level}
 				data-group-locked={(editable && locked) || undefined}
 				style={{ left: position.x, top: position.y, width: atlasNodeWidth }}
-				role={editable ? "button" : undefined}
-				tabIndex={editable ? 0 : undefined}
-				aria-label={editable ? "移动等级标题：" + name : undefined}
-				aria-haspopup={editable ? "dialog" : undefined}
-				title={
+				{...(editable ? {
+      role: "button",
+      tabIndex: 0,
+      "aria-label": "移动等级标题：" + name,
+      "aria-haspopup": "dialog",
+     } as const : {})}
+    title={
 					editable
 						? locked
 							? "拖动标题移动整组；右键或长按可解锁"

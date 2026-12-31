@@ -36,9 +36,9 @@ test("counter scales in free space and never covers header contents",async({page
   await expect.poll(()=>safe(page)).toBe(true);
   if(width>=1920){
    await expect.poll(async()=>Math.abs((await image.boundingBox())!.width-240*width/1366)<1).toBe(true);
-   const b=(await image.boundingBox())!;expect(b.x+b.width).toBeCloseTo(width);expect(b.y).toBe(0);
+   const b=(await image.boundingBox())!;expect(b.x+b.width).toBeCloseTo(await page.evaluate(()=>Math.min(document.documentElement.clientWidth, document.body.clientWidth)));expect(b.y).toBe(0);
   }
-  if(width<768){await expect(image).toHaveCSS("top","8px");expect(parseFloat(await image.evaluate(e=>getComputedStyle(e).width))).toBeLessThanOrEqual(170)}
+  if(width<768){await expect(page.locator("[data-native-counter]")).toHaveCSS("top","8px");expect(parseFloat(await image.evaluate(e=>getComputedStyle(e).width))).toBeLessThanOrEqual(170)}
   measurements.push({width,display:await image.evaluate(e=>getComputedStyle(e).display),box:await image.boundingBox()});
   if([390,1366,1920].includes(width))await page.screenshot({path:"test-results/counter-safe-"+width+".png"});
  }
@@ -49,7 +49,7 @@ test("counter scales in free space and never covers header contents",async({page
  await expect.poll(()=>safe(page)).toBe(true);
  await page.setViewportSize({width:390,height:900});await expect.poll(()=>safe(page)).toBe(true);
  await page.evaluate(()=>document.body.style.minHeight="2500px");
- await page.evaluate(()=>window.scrollTo(0,100));await expect(image).toHaveCSS("display","none");
+ await page.evaluate(()=>window.scrollTo(0,100));await expect(image).toBeHidden();
  await page.reload();await page.setViewportSize({width:3840,height:900});await page.evaluate(()=>window.scrollTo(0,0));
  await expect.poll(()=>safe(page)).toBe(true);
  expect(errors).toEqual([]);console.log(JSON.stringify(measurements));

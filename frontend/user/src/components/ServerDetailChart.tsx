@@ -1,3 +1,4 @@
+import { useScopedState } from "@/hooks/use-scoped-state";
 import NetworkInterfaceSelect from "./NetworkInterfaceSelect";
 import {HOME_NETWORK_SELECTION, networkInterfaceMetric, networkRate, networkRateHistory, networkHistoricalPoints} from "@/lib/network-interface-rates";
 import OnlineHistoryPanel from "./OnlineHistoryPanel";
@@ -252,8 +253,7 @@ export default function ServerDetailChart({
 }) {
 	const { lastData, messageHistory } = useWebSocketContext();
 	const [selectedPeriod, setSelectedPeriod] = useState<ChartPeriod>("realtime");
- const [onlineView, setOnlineView] = useState(false);
- useEffect(() => setOnlineView(false), [server_id]);
+ const [onlineView, setOnlineView] = useScopedState(server_id, false);
 
 	// Check if user is logged in
 	const { isLogin } = useLoginUser();
@@ -1099,11 +1099,10 @@ function NetworkChart({
 	const speed = useFeature("speed");
 	const rateFormatter = themeRateFormatter ?? (speed.enabled && speed.cardEnabled && speed.bits ? formatCardBits : null);
  const {isAdmin}=useLoginUser();
- const [chosen,setChosen]=useState<string|null>(null);
  const defaults=data.home_network?.interfaces??[];
  const defaultKey=JSON.stringify(defaults);
+ const [chosen,setChosen]=useScopedState<string|null>(JSON.stringify([data.id, isAdmin, defaultKey]), null);
  const selected=isAdmin?(chosen??(defaults.length===1?defaults[0]:defaults.length?HOME_NETWORK_SELECTION:"")):"";
- useEffect(()=>setChosen(null),[data.id,isAdmin,defaultKey]);
  const selectedNames=selected===HOME_NETWORK_SELECTION?defaults:selected?[selected]:[];
  const scope=selectedNames.length?selectedNames:"";
  const names=(data.state.network_interfaces??[]).map(n=>n.name);

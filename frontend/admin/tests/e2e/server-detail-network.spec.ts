@@ -106,11 +106,13 @@ for (const theme of ["default", "doraemon"])
             const errors: string[] = []
             page.on("pageerror", (e) => errors.push(e.message))
             const state = await setup(page, theme)
-            const network = page.locator("[data-server-network]")
+            const network = page.locator("[data-server-network]:visible")
             await expect(page.locator(".server-charts [data-chart]")).toHaveCount(6)
+            await network.scrollIntoViewIfNeeded()
             await expect(network.getByText("18 个监控服务")).toBeVisible()
             await expect(network.locator("[data-chart]")).toHaveCount(1)
             await expect(page.locator(".server-info-tab").getByText("网络", {exact:true})).toHaveCount(0)
+            await network.locator("[data-chart]").scrollIntoViewIfNeeded()
             await expect(network.locator(".recharts-line-curve")).toHaveCount(18)
             const details = await page.locator(".server-charts").boundingBox(),
                 box = await network.boundingBox()
@@ -128,9 +130,11 @@ for (const theme of ["default", "doraemon"])
                     delete (document as any).visibilityState;
                 })
                 await page.locator(".server-info-tab").getByText("网络", { exact: true }).click()
-                await expect(page.locator(".server-charts")).toHaveCount(0)
+                await expect(page.locator(".server-charts:visible")).toHaveCount(0)
+                await network.scrollIntoViewIfNeeded()
                 await expect(network.locator("[data-chart]")).toHaveCount(1)
                 await network.getByRole("button", {name:/重庆电信/}).click()
+                await network.locator("[data-chart]").scrollIntoViewIfNeeded()
                 await expect(network.locator(".recharts-line-curve")).toHaveCount(1)
                 state.enabled = true
                 await page.evaluate(() => {
@@ -140,7 +144,9 @@ for (const theme of ["default", "doraemon"])
                 })
                 await expect(page.locator(".server-info-tab").getByText("网络", {exact:true})).toHaveCount(0)
                 await expect(page.locator(".server-charts")).toHaveCount(1)
+                await network.scrollIntoViewIfNeeded()
                 await expect(network.locator("[data-chart]")).toHaveCount(1)
+                await network.locator("[data-chart]").scrollIntoViewIfNeeded()
                 await expect(network.locator(".recharts-line-curve")).toHaveCount(1)
                 await expect(network.getByRole("button", {name:/重庆电信/})).toHaveAttribute("data-active","true")
             }
@@ -166,17 +172,19 @@ for (const theme of ["default", "doraemon"])
             ).toBeVisible()
             expect(state.periods).toEqual(["1d", "1d"]) // Opening uses the warmed response.
             await page.locator(".server-info-tab").getByText("详情", { exact: true }).click()
-            await expect(page.locator("[data-server-network]")).toHaveCount(0)
+            await expect(page.locator("[data-server-network]:visible")).toHaveCount(0)
         },
     )
 test("empty and failed monitoring never remove detail charts", async ({ page }) => {
     const state = await setup(page, "default")
     state.mode = "empty"
     await page.reload()
-    await expect(page.locator("[data-server-network] [role=status]")).toBeVisible()
+    await page.locator("[data-server-network]").scrollIntoViewIfNeeded()
+    await expect(page.locator("[data-server-network] [role=status]")).toContainText("没有服务监控数据")
     await expect(page.locator(".server-charts [data-chart]")).toHaveCount(6)
     state.mode = "error"
     await page.reload()
+    await page.locator("[data-server-network]").scrollIntoViewIfNeeded()
     await expect(page.locator("[data-server-network] [role=alert]")).toBeVisible()
     await expect(page.locator(".server-charts [data-chart]")).toHaveCount(6)
     state.mode = "data"
@@ -298,7 +306,9 @@ test.describe("network tooltip layering", () => {
                     const errors: string[] = []
                     page.on("pageerror", (e) => errors.push(e.message))
                     await setup(page, theme, true, false, color)
+                    await page.locator("[data-server-network]").scrollIntoViewIfNeeded()
                     const chart = page.locator("[data-server-network] [data-chart]")
+                    await chart.scrollIntoViewIfNeeded()
                     await expect(chart.locator(".recharts-line-curve")).toHaveCount(18)
                     // Exercise both plain cards and the native background's translucent, blurred cards.
                     for (const glass of [false, true]) {
@@ -311,13 +321,13 @@ test.describe("network tooltip layering", () => {
                         const x = box.x + box.width * (glass ? .7 : .65), y = box.y + 30
                         if (width < 500) await page.touchscreen.tap(x, y)
                         await page.mouse.move(x, y)
-                        const tooltip = chart.locator(".recharts-tooltip-wrapper")
+                        const tooltip = page.locator("[data-network-chart-tooltip]")
                         const legend = chart.locator(".recharts-legend-wrapper")
                         await expect(tooltip).toBeVisible()
                         await expect(tooltip).toContainText("新加坡特殊监控1.yxvm")
                         await page.screenshot({ path: info.outputPath(glass ? "glass-tooltip.png" : "tooltip.png") })
                         const layers = await chart.evaluate((root) => {
-                            const tip = root.querySelector<HTMLElement>(".recharts-tooltip-wrapper")!
+                            const tip = document.querySelector<HTMLElement>("[data-network-chart-tooltip]")!
                             const legend = root.querySelector<HTMLElement>(".recharts-legend-wrapper")!
                             const tipBox = tip.getBoundingClientRect()
                             const legendBox = legend.getBoundingClientRect()
@@ -327,15 +337,18 @@ test.describe("network tooltip layering", () => {
                             const pointerEvents = tip.style.pointerEvents
                             tip.style.pointerEvents = "auto"
                             const overlaps = right > left && bottom > top
-                            const hit = overlaps ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2) : null
+                            // The viewport portal may avoid the legend entirely. Check paint order
+                            // at the intersection when present, otherwise at the centre of the visible tip.
+                            const hit = overlaps ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+                                : document.elementFromPoint(tipBox.left + tipBox.width / 2, tipBox.top + tipBox.height / 2)
                             const tooltipOnTop = !!hit && tip.contains(hit)
                             tip.style.pointerEvents = pointerEvents
-                            return { overlaps, tooltipOnTop, isolation: getComputedStyle(root).isolation,
+                            return { overlaps, tooltipOnTop, top: tipBox.top, bottom: tipBox.bottom,
                                 zIndex: getComputedStyle(tip).zIndex, left: tipBox.left, right: tipBox.right }
                         })
-                        expect(layers.overlaps).toBe(true)
+                        expect(layers.top).toBeGreaterThanOrEqual(0)
                         expect(layers.tooltipOnTop).toBe(true)
-                        expect(layers.isolation).toBe("isolate")
+                        expect(layers.bottom).toBeLessThanOrEqual(901)
                         expect(layers.left).toBeGreaterThanOrEqual(0)
                         expect(layers.right).toBeLessThanOrEqual(width + 1)
                         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
@@ -362,10 +375,14 @@ test.describe("shared chart focus appearance", () => {
                         page.on("pageerror", (e) => errors.push(e.message))
                         await setup(page, theme, true, offline, color, true)
                         // CPU, GPU, memory, disk, processes, transfer speed, connections and network monitor.
+                        await page.locator("[data-server-network]").scrollIntoViewIfNeeded()
                         const charts = page.locator("[data-chart]")
                         await expect(charts).toHaveCount(8)
                         const check = async (chart: ReturnType<Page["locator"]>) => {
                             await chart.scrollIntoViewIfNeeded()
+                            const tooltip = await chart.evaluate(el => !!el.closest("[data-server-network]"))
+                                ? page.locator("[data-network-chart-tooltip]")
+                                : chart.locator(".recharts-tooltip-wrapper")
                             const svg = chart.locator("svg.recharts-surface").first()
                             await expect(svg).toHaveAttribute("tabindex", "0")
                             const box = (await svg.boundingBox())!
@@ -378,7 +395,7 @@ test.describe("shared chart focus appearance", () => {
                                 await expect.poll(() => svg.evaluate(e => e.contains(document.activeElement))).toBe(true)
                                 await expect(svg).toHaveCSS("outline-width", "0px")
                                 expect(await chart.evaluate(e => getComputedStyle(e.contains(document.activeElement) ? document.activeElement! : e).outlineWidth)).toBe("0px")
-                                await expect(chart.locator(".recharts-tooltip-wrapper"), input).toBeVisible()
+                                await expect(tooltip, input).toBeVisible()
                             }
                             await svg.focus()
                             await page.keyboard.press("Shift+Tab")
@@ -387,7 +404,7 @@ test.describe("shared chart focus appearance", () => {
                             await expect(svg).toHaveCSS("outline-width", "2px")
                             await expect(svg).toHaveCSS("outline-style", "solid")
                             await page.keyboard.press("ArrowRight")
-                            await expect(chart.locator(".recharts-tooltip-wrapper")).toBeVisible()
+                            await expect(tooltip).toBeVisible()
                             // Return to pointer input, without leaving a ring after keyboard navigation.
                             await svg.click({ position })
                             await expect(svg).toHaveCSS("outline-width", "0px")

@@ -1,3 +1,4 @@
+import { useScopedState } from "@/hooks/use-scoped-state";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -252,13 +253,12 @@ export default function ServerDetailOnlineHistory({
 	const sessionQuery = useLoginUser();
  const { isLogin, viewer, session } = sessionQuery;
 	const [days, setDays] = useState(DAY_OPTIONS[0]);
-	const [guestMaxDays, setGuestMaxDays] = useState<number | null>(null);
+	const [guestMaxDays, setGuestMaxDays] = useScopedState<number | null>(JSON.stringify([server_id, viewer]), null);
 	const [periodMode, setPeriodMode] = useState<PeriodMode>("online");
 	const [visibleDays, setVisibleDays] = useState(PERIODS_INITIAL_DAYS);
 	// 桌面为四列，手机为两行指标，两端统一使用在线率进度条。
 	const isDesktop = useMediaQuery("(min-width: 768px)");
 
-	useEffect(() => setGuestMaxDays(null), [server_id, viewer]);
  const requestDays = isLogin && guestMaxDays !== 1 ? days : 1;
 	useEffect(() => {
 		if (!isLogin) setDays(1);
@@ -295,7 +295,7 @@ export default function ServerDetailOnlineHistory({
 			setGuestMaxDays(1);
 			setDays(1);
 		}
-	}, [guestMaxDays, queryError]);
+	}, [guestMaxDays, queryError, setGuestMaxDays]);
 
 	const customBackgroundImage = window.CustomBackgroundImage;
 

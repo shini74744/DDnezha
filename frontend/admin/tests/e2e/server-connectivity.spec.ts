@@ -76,7 +76,7 @@ async function setup(page:Page,theme:string,light=false,offline=false,owner=true
   return route.fulfill({json:{success:true,data}});
  });
  await page.goto(origin+"/server/7");
- if(clickTab) await page.locator(".server-info-tab").getByText(language==="en-US"?"Connectivity":"连通性",{exact:true}).click();
+ if(clickTab) await page.locator(".server-info-tab").getByRole("button",{name:language==="en-US"?"Connectivity":"连通性",exact:true}).click();
  return state;
 }
 for(const theme of ["default","doraemon"])for(const light of [false,true])for(const width of [320,390,768,1440]){
@@ -90,7 +90,7 @@ for(const theme of ["default","doraemon"])for(const light of [false,true])for(co
   for (const region of [...new Set(catalog.map(row=>row.group))].map(id=>({id,size:catalog.filter(row=>row.group===id).length}))) {
    await expect(view.locator(`[data-connectivity-group="${region.id}"] [data-connectivity-target]`)).toHaveCount(region.size);
   }
-  expect(state.posts).toBe(0);await expect(page.locator("[data-server-network]")).toHaveCount(0);
+  expect(state.posts).toBe(0);await expect(page.locator("[data-server-network]:visible")).toHaveCount(0);
   await view.getByRole("button",{name:"开始检测",exact:true}).click();
   await expect(view.getByRole("button",{name:"检测中…",exact:true})).toBeDisabled();expect(state.posts).toBe(1);
   await expect(view.locator('[data-connectivity-phase="running"]')).toHaveCount(1);
@@ -129,7 +129,7 @@ for(const theme of ["default","doraemon"])for(const light of [false,true])for(co
 }
 test("guest and offline only read cache; reloading does not trigger probes",async({page})=>{
  const state=await setup(page,"default",false,true,false);state.mode="complete";await page.reload();
- await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]");
  await expect(view.locator("[data-connectivity-controls]")).toHaveCount(0);
  await expect(view.getByRole("heading",{name:"节点连通性",exact:true})).toHaveCount(0);
@@ -145,7 +145,7 @@ test("network/detail tabs still work with combined network; help and failure rec
  await page.locator(".server-info-tab").getByText("详情",{exact:true}).click();
  await expect(page.locator("[data-server-network]")).toBeVisible();await expect(view).toHaveCount(0);
  await expect(page.locator(".server-charts")).toBeVisible();
- state.readError=true;await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();await expect(view.getByRole("alert")).toHaveText(/检测结果读取失败/,{timeout:20000});
+ state.readError=true;await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();await expect(view.getByRole("alert")).toHaveText(/检测结果读取失败/,{timeout:20000});
  await expect(view.locator("[data-connectivity-target]")).toHaveCount(0);state.readError=false;await view.getByRole("button",{name:"重新加载"}).click();
  await expect(view.locator("[data-connectivity-target]")).toHaveCount(catalog.length);
   await expect(view.locator("[data-connectivity-group]")).toHaveCount(new Set(catalog.map(row=>row.group)).size);
@@ -240,7 +240,7 @@ test("guest cache failure retains reload without exposing owner controls",async(
  const state=await setup(page,"default",false,false,false),view=page.locator("[data-server-connectivity]");
  state.readError=true;
  await page.locator(".server-info-tab").getByText("详情",{exact:true}).click();
- await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  await expect(view.getByRole("alert")).toHaveText(/检测结果读取失败/,{timeout:20000});
  await expect(view.locator("[data-connectivity-controls]")).toHaveCount(0);
  state.readError=false;await view.getByRole("button",{name:"重新加载"}).click();
@@ -255,7 +255,7 @@ test("compact reference row has names dots and latency but no website text",asyn
  // Select the same first four Japanese brands as the supplied reference.
  state.override=catalog.filter(row=>row.group==="japan").slice(0,4).map((row,i)=>({...row,icon:row.id,status:"ok",phase:"complete",delay_ms:delays[i],samples:Array.from({length:5},()=>({status:"ok",delay_ms:delays[i]}))}));
  state.mode="complete";
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]"),grid=view.locator('[data-connectivity-group="japan"] > .grid');
  await expect(view.locator("[data-connectivity-target]")).toHaveCount(4);
  await expect.poll(()=>view.locator("img").evaluateAll(imgs=>imgs.every(img=>(img as HTMLImageElement).complete&&(img as HTMLImageElement).naturalWidth>0))).toBe(true);
@@ -272,7 +272,7 @@ for(const theme of ["default","doraemon"])test(`overflow status pans and cached 
  const make=(id:string,status:string,icon:string)=>({id,name:id,group:"china",host:"private.example",icon,status,delay_ms:status==="http_error"?185:undefined,phase:"complete",samples:Array.from({length:5},()=>({status,http_status:status==="http_error"?403:undefined}))});
  state.mode="complete";
  state.override=[make("long-status","agent_timeout","/api/v1/logo/assets/"+"a".repeat(64)+".png"),make("short-status","timeout","/api/v1/logo/assets/"+"b".repeat(64)+".png"),make("external-icon","http_error","https://example.com/not-requested.png")];
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]"),box=view.locator('[data-connectivity-target="long-status"]'),status=box.locator("[data-connectivity-status]"),track=status.locator(".nz-connectivity-marquee-track");
  await box.scrollIntoViewIfNeeded();
  // Constrain the status area to exercise overflow independently of latency width.
@@ -320,7 +320,7 @@ for(const theme of ["default","doraemon"]) {
  for(const offline of [false,true]) test(`disabled node hides connectivity ${theme} ${offline}`,async({page})=>{
   const state=await setup(page,theme,false,offline,false,"zh-CN",false,"sg",true,false);
   await expect(page.locator(".server-info-tab").getByText("详情",{exact:true})).toBeVisible();
-  await expect(page.locator(".server-info-tab").getByText("连通性",{exact:true})).toHaveCount(0);
+  await expect(page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true})).toHaveCount(0);
   expect(state.gets).toBe(0);expect(state.posts).toBe(0);
  });
  test(`single card authorized retry ${theme}`,async({page})=>{
@@ -338,11 +338,11 @@ for(const theme of ["default","doraemon"]) {
   let release:()=>void=()=>{};
   const gate=new Promise<void>(resolve=>release=resolve);
   await page.route("**/api/v1/server/7/connectivity",async route=>{await gate;await route.fulfill({json:{success:true,data:{server_id:7,online:true,can_run:false,state:"idle",rounds:5,results:[]}}})});
-  await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+  await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
   await expect(page.locator(".server-info-tab").getByText("详情",{exact:true})).toBeVisible();
   await expect(page.locator(".server-info-tab").getByText("网络",{exact:true})).toHaveCount(0);
   await expect(page.locator(".server-name")).toContainText("连通性测试节点");
-  await expect(page.locator("[data-server-connectivity]")).toBeVisible();
+  await expect(page.locator("[data-detail-section-loading][role=status]:visible").first()).toBeVisible();
   await page.locator(".server-info-tab").getByText("详情",{exact:true}).click();
   await expect(page.locator(".server-charts")).toBeVisible();release();
  });
@@ -356,7 +356,7 @@ for (const theme of ["default","doraemon"]) for (const width of [390,1440]) {
    results:catalog.map(({id,name,group,host})=>({id,name,group,host,phase:"complete",status:"ok",delay_ms:42,samples:Array.from({length:5},()=>({status:"ok",delay_ms:42}))}))};
   state.mode="running";
   await page.reload();
-  await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+  await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
   const view=page.locator("[data-server-connectivity]"),controls=view.locator("[data-connectivity-controls]");
   await expect(view.locator('[data-connectivity-phase="complete"]')).toHaveCount(catalog.length);
   await expect(controls.getByText("最近一次检测结果")).toBeVisible();
@@ -377,7 +377,7 @@ for (const theme of ["default","doraemon"]) for (const width of [390,1440]) {
 for (const theme of ["default","doraemon"]) test("administrator bypass cooldown "+theme,async({page})=>{
  const state=await setup(page,theme,true);
  state.mode="complete";state.canBypass=true;
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]");
  await expect(view.getByRole("button",{name:"重新检测",exact:true})).toBeEnabled();
  await expect(view.getByRole("button",{name:/秒后可重测/})).toHaveCount(0);
@@ -531,7 +531,7 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440])test("vi
  const state=await setup(page,theme,false,true,false,"zh-CN",true);
  state.override=[{id:"a",name:"Site A",host:"a.example.com",group:"global",status:"ok",phase:"complete",samples:[{status:"ok",delay_ms:42}],delay_ms:42},{id:"b",name:"Site B",host:"b.example.com",group:"global",status:"ok",phase:"complete",samples:[{status:"ok",delay_ms:77}],delay_ms:77}];
  state.localMock=true;state.localDelay=200;
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]"),a=view.locator('[data-connectivity-target="a"]'),b=view.locator('[data-connectivity-target="b"]');
  await view.getByRole("button",{name:"本地延迟",exact:true}).click();
  await expect(view.locator("[data-local-connectivity] [role=status]")).toHaveAttribute("title",/本地检测完成/,{timeout:15000});
@@ -752,14 +752,19 @@ for(const theme of ["default","doraemon"])for(const width of [390,1440])test(`wo
    }
   };
  });
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]"),card=view.locator("[data-connectivity-target]");
- await view.locator("[data-local-latency-button]").click();
- await expect.poll(()=>page.workers().length).toBe(1);
- await expect.poll(()=>state.localRequests.length).toBe(3);
- // Block UI while sample 1 completes in the worker. Its measured duration must
- // not include the remaining UI stall or message-delivery wait.
- await page.evaluate(()=>{const end=performance.now()+700;while(performance.now()<end){}});
+ // Start observing before the click finishes. Playwright's default polling
+ // intervals can skip the entire 300 ms window of the first three requests.
+ await Promise.all([
+  (async()=>{
+   await expect.poll(()=>state.localRequests.length,{intervals:[10,20,25]}).toBe(3);
+   expect(page.workers()).toHaveLength(1);
+   // Block the UI while the worker times the first sample independently.
+   await page.evaluate(()=>{const end=performance.now()+700;while(performance.now()<end){ /* Simulate a busy UI thread. */ }});
+  })(),
+  view.locator("[data-local-latency-button]").click(),
+ ]);
  await expect.poll(()=>page.evaluate(()=>(window as any).__workerSamples.length)).toBeGreaterThan(0);
  const first=await page.evaluate(()=>(window as any).__workerSamples[0][0].delay_ms);
  expect(first).toBeLessThan(600);
@@ -783,7 +788,7 @@ for(const failure of ["unsupported","load-failure"])test("worker browser fallbac
  state.localMock=true;state.localDelay=50;
  if(failure==="unsupported")await page.addInitScript(()=>{(window as any).Worker=undefined});
  else await page.route("**/browser-connectivity.worker-*.js",route=>route.abort());
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]"),card=view.locator("[data-connectivity-target]");
  await view.locator("[data-local-latency-button]").click();
  await expect(card).toHaveAttribute("data-connectivity-phase","complete",{timeout:15000});
@@ -797,7 +802,7 @@ test(`server five dots and partial averages refresh ${theme} ${width}`,async({pa
  await page.setViewportSize({width,height:850});const state=await setup(page,theme,true);
  const row={id:"youtube",name:"YouTube",group:"global",host:"yt3.ggpht.com",status:"ok",phase:"running",samples:[] as {status:string;delay_ms:number}[]};
  state.override=[row];state.mode="running";
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const card=page.locator('[data-connectivity-target="youtube"]');
  for(let i=1;i<=5;i++){
   row.samples=[10,20,30,40,50].slice(0,i).map(delay_ms=>({status:"ok",delay_ms}));
@@ -813,7 +818,7 @@ for(const theme of ["default","doraemon"])for(const light of [false,true])for(co
  const state=await setup(page,theme,light,width===320,true,"zh-CN",true,"jp",true,true,true);
  state.override=catalog.filter(row=>["youtube","google"].includes(row.id)).map(row=>({...row,status:"pending",samples:[]}));
  state.localMock=true;state.localDelay=100;
- await page.reload();await page.locator(".server-info-tab").getByText("连通性",{exact:true}).click();
+ await page.reload();await page.locator(".server-info-tab").getByRole("button",{name:"连通性",exact:true}).click();
  const view=page.locator("[data-server-connectivity]"),card=view.locator('[data-connectivity-target="youtube"]'),other=view.locator('[data-connectivity-target="google"]');
  await expect(view.locator("[data-connectivity-local-only]")).toBeVisible();
  await expect(view.getByRole("button",{name:"服务器延迟",exact:true})).toHaveCount(0);

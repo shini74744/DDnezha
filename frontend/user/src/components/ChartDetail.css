@@ -275,7 +275,8 @@
  .chart-detail-dialog .chart-detail-toolbar button { min-height: 36px; padding: 5px 8px; }
 
 	.chart-detail-dialog {
-		width: 100vw;
+		/* Follow the fixed containing block when desktop scrollbars reserve a gutter. */
+		width: 100%;
 		max-width: none;
 		height: 100dvh;
 		max-height: 100dvh;

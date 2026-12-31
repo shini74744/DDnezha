@@ -80,7 +80,7 @@ func (Terminal) Run(ctx context.Context, input TerminalInput) (result Result, ru
 		}
 	}()
 
-	agentInstance, err := agent.Start(ctx, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: dashboardInstance.AgentSecret(), UUID: "00000000-0000-0000-0000-000000000113"})
+	agentInstance, err := agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint()})
 	if err != nil {
 		return terminalFinish(assertions, err)
 	}

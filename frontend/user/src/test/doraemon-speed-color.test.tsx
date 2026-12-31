@@ -9,7 +9,7 @@ import { createServer } from "@/test/fixtures";
 import { renderWithProviders } from "@/test/utils";
 import { DoraemonCard } from "@appearance/themes/doraemon/Card";
 import { DoraemonOverview } from "@appearance/themes/doraemon/Overview";
-import { DoraemonAppearanceProvider } from "@appearance/themes/doraemon/Appearance";
+import { DoraemonAppearanceProvider } from "@appearance/themes/doraemon/AppearanceProvider";
 import { doraemonDefaults } from "../../../../appearance/shared/doraemon-appearance";
 
 describe("shared network rate colors", () => {

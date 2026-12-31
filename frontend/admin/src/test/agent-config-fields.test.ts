@@ -46,6 +46,14 @@ describe("visual Agent configuration payload", () => {
             hard_drive_partition_allowlist: [],
         })
     })
+    it("rejects embedded whitespace and ASCII control bytes in NIC names", () => {
+        for (const name of ["eth 0", "eth\t0", "eth\u00000", "eth\u001f0"]) {
+            const result = buildAgentConfigPatch({ nic_allowlist: [{ name, enabled: true }] })
+            expect(result.errors.nic_allowlist).toBeTruthy()
+            expect(result.patch).not.toHaveProperty("nic_allowlist")
+        }
+    })
+
     it("merges named NIC choices and uses null for an explicit map reset", () => {
         expect(
             buildAgentConfigPatch({

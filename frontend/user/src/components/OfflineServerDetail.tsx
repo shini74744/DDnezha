@@ -1,3 +1,4 @@
+import { useScopedState } from "@/hooks/use-scoped-state";
 import {useFeature} from "@appearance/site/context";
 import {formatSpeed} from "@appearance/site/widgets";
 import NetworkInterfaceSelect from "./NetworkInterfaceSelect";
@@ -28,7 +29,7 @@ import { Separator } from "@/components/ui/separator";
 import ServerDetailOverview from "@/components/ServerDetailOverview";
 import { PeriodSelector } from "@/components/ServerDetailChart";
 import TabSwitch from "@/components/TabSwitch";
-import DetailPanel, { VisitedChartPanel } from "@/components/DetailPanel";
+import DetailPanel, { VisitedChartPanel, VisitedNetworkPanel } from "@/components/DetailPanel";
 import { useStableDetailViewport } from "@/hooks/use-stable-detail-viewport";
 import ServerConnectivity from "@/components/ServerConnectivity";
 import ServerNetworkSection from "@/components/ServerNetworkSection";
@@ -64,8 +65,7 @@ function valueText(value:number|undefined,unit:string) {
 }
 export function OfflineServerDetail({server,now,initialTab="Detail",onTabIntent}:{server:NezhaServer;now:number;initialTab?:string;onTabIntent?:(tab:string)=>void}) {
  const networkCard=useNetworkCardView(server);
- const [onlineView,setOnlineView]=useState(false);
- useEffect(()=>setOnlineView(false),[server.id]);
+ const [onlineView,setOnlineView]=useScopedState(server.id, false);
  const [selectedTab,setTab]=useState(initialTab),[period,setPeriod]=useState<"last"|MetricPeriod>("last");
  const {data:setting}=useQuery({queryKey:["setting"],queryFn:fetchSetting,refetchOnWindowFocus:true,refetchInterval:30000});
  const combinedNetwork=setting?.data?.config?.show_network_in_detail===true;
@@ -118,7 +118,7 @@ export function OfflineServerDetail({server,now,initialTab="Detail",onTabIntent}
   {tab==="ReturnRoute"&&<ServerReturnRoute key={server.id} serverId={server.id}/>}
   {tab==="Connectivity" && (networkCard.view==="latency"?<ServerLatency key={server.id} serverId={server.id}/>:<ServerConnectivity key={server.id} serverId={server.id} countryCode={server.country_code || saved?.country_code} localOnly={!!server.connectivity_disabled && !!server.connectivity_local_only}/>)}
   </DetailPanel>}
-  <VisitedChartPanel key={chartScope+":network:"+combinedNetwork} active={tab==="Network"||(tab==="Detail"&&combinedNetwork)}><ServerNetworkSection server_id={server.id} standalone={!combinedNetwork}/></VisitedChartPanel>
+  <VisitedNetworkPanel key={chartScope+":network"} active={tab==="Network"||(tab==="Detail"&&combinedNetwork)}><ServerNetworkSection server_id={server.id} standalone={!combinedNetwork}/></VisitedNetworkPanel>
   </div>
  </div>;
 }
@@ -152,9 +152,8 @@ function LegacyOfflineMetricCard({group:originalGroup,report,period,now}:{group:
  const speed=useFeature("speed");
  const networkBits=import.meta.env.VITE_THEME_VARIANT==="paper"&&isNetwork&&speed.enabled&&speed.cardEnabled&&speed.bits;
  const {isAdmin}=useLoginUser();
- const [chosen,setChosen]=useState("");
+ const [chosen,setChosen]=useScopedState(JSON.stringify([report.server_id, isAdmin]), "");
  const selected=isAdmin?chosen:"";
- useEffect(()=>setChosen(""),[report.server_id,isAdmin]);
  const names=(report.snapshot?.state.network_interfaces??[]).map(n=>n.name);
  const [diskIO,setDiskIO]=useState(false);
  const group=isDisk&&diskIO?{title:"磁盘读写",keys:["disk_read_speed","disk_write_speed"],labels:["读取","写入"],unit:"speed",colors:[1,import.meta.env.VITE_THEME_VARIANT === "paper" ? 4 : 10]}:isNetwork&&selected?{...originalGroup,keys:[networkInterfaceMetric(selected,"out"),networkInterfaceMetric(selected,"in")]}:originalGroup;

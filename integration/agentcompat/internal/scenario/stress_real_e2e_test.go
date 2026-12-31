@@ -148,7 +148,9 @@ func captureStressResources(ctx context.Context, fixture *heldSessionSetRealFixt
 		if err != nil {
 			return nil, err
 		}
-		baseline, err := processharness.SampleWindow(ctx, processharness.WindowSpec{PID: identity.PID, Interval: contract.ResourceSampleInterval, CaptureFDObservations: diagnostics.Enabled()})
+		baseline, err := sampleAgentQuietWindow(ctx, func(ctx context.Context) (processharness.Window, error) {
+			return processharness.SampleWindow(ctx, processharness.WindowSpec{PID: identity.PID, Interval: contract.ResourceSampleInterval, CaptureFDObservations: diagnostics.Enabled(), ObserveSample: observeSocketCollector})
+		})
 		if err != nil {
 			return nil, err
 		}

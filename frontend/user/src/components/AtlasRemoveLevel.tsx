@@ -1,3 +1,4 @@
+import { focusOnMount } from "@/lib/focus-on-mount";
 import { useState } from "react";
 import { nextLevelName, type AtlasSettings } from "../../../shared/link-atlas";
 import { removeLevel, type LevelDestination } from "@/lib/atlas-level-removal";
@@ -54,7 +55,7 @@ export default function AtlasRemoveLevel({
 					<span>此等级有 {machines.size} 个节点，请先选择迁移目标。</span>
 					<select
 						aria-label="迁移目标"
-						autoFocus
+						ref={focusOnMount}
 						value={choice}
 						onChange={(e) => {
 							setChoice(e.currentTarget.value);

@@ -30,7 +30,7 @@ export default function PlanBadgeContents({
 			)}
 			<span ref={textRef} data-plan-badge-text className="plan-badge-text">
 				{children}
-				<canvas data-badge-paint aria-hidden="true" />
+				<canvas data-badge-paint aria-hidden="true" tabIndex={-1} />
 			</span>
 		</>
 	);

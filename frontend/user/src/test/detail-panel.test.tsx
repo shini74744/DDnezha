@@ -1,8 +1,9 @@
-import {Suspense,useEffect,useState} from "react";
+import {Suspense,useContext,useEffect,useState} from "react";
 import {act,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {describe,it,expect,vi} from "vitest";
-import DetailPanel, { VisitedChartPanel } from "@/components/DetailPanel";
+import { NetworkPanelActive } from "@/context/network-panel-active";
+import DetailPanel, { VisitedChartPanel, VisitedNetworkPanel } from "@/components/DetailPanel";
 import TabSwitch from "@/components/TabSwitch";
 
 describe("responsive detail panes",()=>{
@@ -74,4 +75,29 @@ it("shows a ready pane in the first commit and retains only visited charts with 
  root.rerender(view(true,42,"new-node-or-viewer"));
  expect(screen.getByTestId("plot")).not.toBe(plot);
  root.unmount();
+});
+
+it("keeps the network plot but disables interaction and reads until the same viewer returns", () => {
+ const read = vi.fn(), stop = vi.fn();
+ function Plot() {
+  const active = useContext(NetworkPanelActive);
+  useEffect(() => { if (active) { read(); return stop; } }, [active]);
+  return <button type="button" data-testid="network-filter">filter</button>;
+ }
+ const panel=(active:boolean, viewer="a")=><VisitedNetworkPanel key={viewer} active={active}><Plot/></VisitedNetworkPanel>;
+ const view=render(panel(false));
+ expect(screen.queryByTestId("network-filter")).toBeNull();
+ view.rerender(panel(true));
+ const filter=screen.getByRole("button",{name:"filter"});
+ expect(read).toHaveBeenCalledTimes(1);
+ view.rerender(panel(false));
+ expect(filter.closest("[data-parked-network]")).toHaveAttribute("inert");
+ expect(screen.queryByRole("button",{name:"filter"})).toBeNull();
+ expect(stop).toHaveBeenCalledTimes(1);
+ view.rerender(panel(true));
+ expect(screen.getByRole("button",{name:"filter"})).toBe(filter);
+ expect(read).toHaveBeenCalledTimes(2);
+ view.rerender(panel(true,"b"));
+ expect(screen.getByRole("button",{name:"filter"})).not.toBe(filter);
+ view.unmount();
 });

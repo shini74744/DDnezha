@@ -319,23 +319,32 @@ for (const width of [320, 390, 1440])
         await settings.scrollIntoViewIfNeeded()
         const helpText = "默认开启；关闭后隐藏前台标签并停止对应检测。"
         await expect(page.getByText(helpText, { exact: true })).toHaveCount(0)
-        for (const name of ["连通性", "BGP", "回程", "流媒体"]) {
+        const connectivity = settings.getByRole("button", { name: /^连通性\s*设置/ })
+        await connectivity.click()
+        await expect(connectivity).toHaveAttribute("aria-expanded", "true")
+        await expect(settings.getByRole("radio", { name: "服务器＋本地", exact: true })).toBeChecked()
+        await expect(settings.getByRole("radio", { name: "仅本地", exact: true })).not.toBeChecked()
+        await expect(settings.getByRole("radio", { name: "隐藏", exact: true })).not.toBeChecked()
+        await page.screenshot({ path: info.outputPath("admin-network-options.png") })
+        await connectivity.click()
+        await expect(connectivity).toHaveAttribute("aria-expanded", "false")
+        for (const name of ["BGP", "回程", "流媒体"]) {
             const help = settings.getByRole("button", { name: name + "说明", exact: true })
-            const toggle = name === "连通性" ? settings.getByRole("radio",{name:"服务器＋本地",exact:true}) : settings.getByRole("switch", { name, exact: true })
+            const toggle = settings.getByRole("switch", { name, exact: true })
             const helpBox = (await help.boundingBox())!
             const toggleBox = (await toggle.boundingBox())!
-            if(width >= 640 && name !== "连通性") {
+            if(width >= 640) {
                 expect(helpBox.x + helpBox.width).toBeLessThanOrEqual(toggleBox.x)
                 expect(Math.abs(helpBox.y + helpBox.height / 2 - toggleBox.y - toggleBox.height / 2)).toBeLessThan(2)
             }
             await help.click()
             const popover = page.locator("[data-setting-help]")
-            await expect(popover).toHaveText(name === "连通性" ? "服务器＋本地：保留服务器与浏览器检测；仅本地：关闭服务器检测，保留本地延迟；隐藏标签：关闭检测并隐藏标签。本地检测需点击后开始，预热 2 次、正式采样 10 次。" : helpText)
+            await expect(popover).toHaveText(helpText)
             await expect(popover).toBeVisible()
             const box = (await popover.boundingBox())!
             expect(box.x).toBeGreaterThanOrEqual(0)
             expect(box.x + box.width).toBeLessThanOrEqual(width)
-            if (name === "连通性")
+            if (name === "BGP")
                 await page.screenshot({ path: info.outputPath("admin-feature-help.png") })
             await page.keyboard.press("Escape")
             await expect(popover).toHaveCount(0)
@@ -349,7 +358,7 @@ for (const width of [320, 390, 1440])
         await expect(page.locator("[data-setting-help]")).toBeVisible()
         await page.keyboard.press("Escape")
         await expect(page.locator("[data-setting-help]")).toHaveCount(0)
-        expect((await settings.locator(":scope > div").first().boundingBox())!.height).toBeLessThan(72)
+        expect((await settings.locator(":scope > div").last().boundingBox())!.height).toBeLessThan(72)
         await page.screenshot({ path: info.outputPath("admin-switches.png") })
         await dialog.getByRole("switch", { name: "BGP", exact: true }).click()
         await dialog.getByRole("switch", { name: "回程", exact: true }).click()
@@ -361,19 +370,22 @@ for (const width of [320, 390, 1440])
         expect(updates[0].streaming_disabled).toBe(true)
         expect(updates[0].connectivity_disabled).not.toBe(true)
         await edit.click()
+        await connectivity.click()
         await dialog.getByRole("radio",{name:"仅本地",exact:true}).check()
         await dialog.locator('button[type="submit"]').click()
         await expect.poll(()=>updates.length).toBe(2)
         expect(updates[1].connectivity_disabled).toBe(true)
         expect(updates[1].connectivity_local_only).toBe(true)
         await edit.click()
+        await connectivity.click()
         await expect(dialog.getByRole("radio",{name:"仅本地",exact:true})).toBeChecked()
-        await dialog.getByRole("radio",{name:"隐藏标签",exact:true}).check()
+        await dialog.getByRole("radio",{name:"隐藏",exact:true}).check()
         await dialog.locator('button[type="submit"]').click()
         await expect.poll(()=>updates.length).toBe(3)
         expect(updates[2].connectivity_disabled).toBe(true)
         expect(updates[2].connectivity_local_only).toBe(false)
         await edit.click()
+        await connectivity.click()
         await dialog.getByRole("radio",{name:"服务器＋本地",exact:true}).check()
         await dialog.locator('button[type="submit"]').click()
         await expect.poll(()=>updates.length).toBe(4)
@@ -401,10 +413,10 @@ test("BGP loads asynchronously and can recover from a read error", async ({ page
         })
     })
     await page.locator(".server-info-tab").getByText("BGP", { exact: true }).click()
-    await expect(page.getByRole("heading", { name: "BGP 路由拓扑" })).toBeVisible()
-    await expect(page.getByRole("status", { name: "正在加载结果" })).toBeVisible()
+    await expect(page.locator("[data-detail-section-loading][role=status]:visible").first()).toBeVisible()
     await page.screenshot({ path: info.outputPath("full-page-loading.png") })
     release()
+    await expect(page.getByRole("heading", { name: "BGP 路由拓扑" })).toBeVisible()
     await expect(page.getByRole("alert")).toContainText("读取结果失败")
     await page.unroute("**/api/v1/server/7/bgp")
     await page.getByRole("button", { name: "刷新", exact: true }).click()
@@ -847,16 +859,18 @@ test("snapshot timeline scroll and selection "+theme+" "+width,async({page},info
 
 for(const theme of ["default","doraemon"]) test("snapshot timeline native touch "+theme,async({page})=>{
  await page.setViewportSize({width:390,height:900});
+ // Touch emulation changes the responsive header and scrollbar geometry.
+ const cdp=await page.context().newCDPSession(page);
+ await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
  await setup(page,theme,true,false);
  const history=Array.from({length:8},(_,i)=>({state:"complete",finished_at:Date.now()-i*3600000,topologies:[topology]}));
  await page.route("**/api/v1/server/7/bgp",r=>r.fulfill({json:{success:true,data:{...history[0],server_id:7,online:true,can_run:false,history}}}));
  await page.locator(".server-info-tab").getByText("BGP",{exact:true}).click();
  const nav=page.getByRole("navigation",{name:"BGP 历史快照"});
- await nav.hover();
+ await nav.scrollIntoViewIfNeeded();
  const rect=(await nav.boundingBox())!;
- const cdp=await page.context().newCDPSession(page);
- await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true});
  const startX=rect.x+rect.width*.8,y=rect.y+rect.height/2;
+ expect(await nav.evaluate((el,point)=>el.contains(document.elementFromPoint(point.x,point.y)),{x:startX,y})).toBe(true);
  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:startX,y}]});
  for(let step=1;step<=8;step++){
   await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:startX-step*20,y}]});
@@ -1184,6 +1198,14 @@ test("single return retest inside details "+theme+" "+light+" "+width,async({pag
    ...(phase!=="idle"?{state:phase,retest:{id:"0-0",family:"IPv4"},finished_at:phase==="running"?0:now,routes:[{...routes[0],status:phase==="running"?"pending":"reached",tested_at:phase==="running"?undefined:now},routes[1]]}:{})}}})
  });
  await page.locator(".server-info-tab").getByText("回程",{exact:true}).click();
+ const other=page.locator("[data-return-route]").nth(1)
+ await expect(other).toContainText("上海")
+ await other.getByRole("button").click()
+ const original=page.getByRole("dialog").getByText("本项检测时间：",{exact:false})
+ await expect(original).toBeVisible()
+ const previous=await original.innerText()
+ await page.keyboard.press("Escape")
+ await expect(page.getByRole("dialog")).toHaveCount(0)
  const first=page.locator("[data-return-route]").first();await first.getByRole("button").click();
  const dialog=page.getByRole("dialog"),button=dialog.getByRole("button",{name:"单独检测北京电信"});
  await expect(button).toBeVisible();expect(posts).toBe(0);
@@ -1196,7 +1218,11 @@ test("single return retest inside details "+theme+" "+light+" "+width,async({pag
  await dialog.screenshot({path:info.outputPath("single-retest.png")});
  await page.keyboard.press("Escape");
  await expect(page.locator("[data-return-route]").nth(1)).toContainText(new Date(now-60000).getFullYear().toString());
- await expect(page.getByText("本次为单项重测，其余线路保留原检测结果与时间。")).toBeVisible();
+ await expect(page.getByText("仅重测所选线路，其他结果不变。")).toBeVisible();
+ await other.getByRole("button").click()
+ await expect(original).toHaveText(previous)
+ expect(posts).toBe(2)
+ await page.keyboard.press("Escape")
  expect(errors).toEqual([]);
 });
 
@@ -1314,7 +1340,7 @@ for(const theme of ["default","doraemon"])for(const light of [false,true])for(co
  await page.route("**/api/v1/server/7/bgp",route=>route.fulfill({json:{success:true,data:{server_id:7,online:true,can_run:false,can_view_ip:true,state:"complete",scheduled_at:now-3600000,started_at:latest-10000,finished_at:latest,auto_first_started_at:first,auto_attempt:2,auto_retry_at:now+300000,
  topologies:[{...topology,tested_at:first+10000},{family:"IPv6",status:"unavailable",paths:[],total:0,tested_at:latest}],history:[]}}}));
  await page.locator(".server-info-tab").getByRole("button",{name:"BGP",exact:true}).click();
- const view=page.locator('[data-network-insight="bgp"]');
+ await expect(page.locator('[data-network-insight="bgp"]')).toBeVisible();
  await expect(page.getByText(/后自动补测；排队或节点离线时顺延/)).toBeVisible();
  await expect(page.getByText(/首次检测：/)).toBeVisible();
  await page.getByRole("button",{name:"IPv6",exact:true}).click();

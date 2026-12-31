@@ -119,7 +119,7 @@ test("compact buttons preserve dialogs, selection, and sorting", async ({ page }
     await expect(rows).toHaveCount(2)
     await page.getByRole("checkbox", { name: "Select all", exact: true }).click()
     for (const row of await rows.all()) await expect(row.getByRole("checkbox")).toBeChecked()
-    await rows.first().locator("td").last().locator("button").last().click()
+    await rows.first().getByRole("button", { name: "卸载并删除节点", exact: true }).click()
     await expect(page.getByRole("alertdialog")).toBeVisible()
     await page.getByRole("alertdialog").getByRole("button", { name: "取消", exact: true }).click()
     await expect(rows).toHaveCount(2)
@@ -128,7 +128,7 @@ test("compact buttons preserve dialogs, selection, and sorting", async ({ page }
     await expect(
         page.getByRole("button", { name: "按当前排序重新分配系统 ID", exact: true }),
     ).toBeVisible()
-    const sortRows = page.getByRole("dialog").locator("[draggable=true]")
+    const sortRows = page.getByRole("dialog").locator("[data-sort-server]")
     await sortRows.nth(1).dragTo(sortRows.nth(0), { targetPosition: { x: 40, y: 4 } })
     await expect(sortRows.first()).toContainText("HK.监控主机")
     await page.keyboard.press("Escape")
@@ -161,10 +161,10 @@ for (const [width, beautify] of [
             beauty.features.background.image = ""
             beauty.features.effects.clickEffect = false
             await page.addInitScript(() => localStorage.setItem("nezha-dashboard-theme", "dark"))
-            await mockDashboard(page, beautify ? beauty : undefined, 12)
+            await mockDashboard(page, beautify ? beauty : undefined, 24)
             await page.goto("/dashboard")
             const rows = page.locator("table tbody tr")
-            await expect(rows).toHaveCount(12)
+            await expect(rows).toHaveCount(24)
             await page.screenshot({
                 path: "test-results/mobile-server-" + width + ".png",
             })
@@ -180,21 +180,24 @@ for (const [width, beautify] of [
                 await page.evaluate(() => document.documentElement.scrollWidth),
             ).toBeLessThanOrEqual(width)
             expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-            if (beautify)
-                expect(
-                    await page.evaluate(() => document.body.getBoundingClientRect().height),
-                ).toBeGreaterThan(844)
+            const top = await rows.first().evaluate(el => el.getBoundingClientRect().top)
+            await rows.last().scrollIntoViewIfNeeded()
+            await expect(rows.last()).toBeInViewport()
+            await expect.poll(() => rows.first().evaluate(el => el.getBoundingClientRect().top))
+                .toBeLessThan(top)
+            await rows.first().scrollIntoViewIfNeeded()
+            await expect(rows.first()).toBeInViewport()
             await page.getByRole("checkbox", { name: "Select all", exact: true }).click()
             await expect(rows.first().getByRole("checkbox")).toBeChecked()
             await region.evaluate((el) => (el.scrollLeft = el.scrollWidth))
-            const button = rows.first().locator("td").last().locator("button").last()
+            const button = rows.first().getByRole("button", { name: "卸载并删除节点", exact: true })
             await button.click()
             await expect(page.getByRole("alertdialog")).toBeVisible()
             await page
                 .getByRole("alertdialog")
                 .getByRole("button", { name: "取消", exact: true })
                 .click()
-            await expect(rows).toHaveCount(12)
+            await expect(rows).toHaveCount(24)
             await page.screenshot({
                 path:
                     "test-results/mobile-server-actions-" +

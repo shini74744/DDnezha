@@ -1,7 +1,7 @@
 import { preloadableView } from "@/lib/preloadable-view";
 import { useLoginUser } from "@/hooks/use-login-user";
 import { useNetworkCardView } from "@/hooks/use-network-card-view";
-import { Suspense, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { startTransition, Suspense, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
@@ -13,7 +13,7 @@ import ServerDetailOverview from "@/components/ServerDetailOverview";
 import DetailSectionLoading from "@/components/loading/DetailSectionLoading";
 import { LocalErrorBoundary } from "@/components/LocalErrorBoundary";
 import TabSwitch from "@/components/TabSwitch";
-import DetailPanel, { VisitedChartPanel } from "@/components/DetailPanel";
+import DetailPanel, { VisitedChartPanel, VisitedNetworkPanel } from "@/components/DetailPanel";
 import { useStableDetailViewport } from "@/hooks/use-stable-detail-viewport";
 import { Separator } from "@/components/ui/separator";
 import { useWebSocketContext } from "@/hooks/use-websocket-context";
@@ -22,7 +22,37 @@ const { View: ServerLatency } = preloadableView(() => import("@/components/Serve
 const { View: ServerReturnRoute } = preloadableView(() => import("@/components/ServerReturnRoute"));
 const { View: OfflineServerDetail } = preloadableView(async () => ({default: (await import("@/components/OfflineServerDetail")).OfflineServerDetail}));
 
+// Returning to the list keeps the cards mounted. Give the browser a paint
+// to park that list and show the live overview, then attach the controls
+// before committing the much larger chart trees. Data and module preloads
+// begin immediately and are independent of rendering.
+function useDetailEntry() {
+	const [stage, setStage] = useState<"overview" | "tabs" | "charts">("overview");
+	useEffect(() => {
+		if (stage === "charts") return;
+		const next = () => startTransition(() => setStage(stage === "overview" ? "tabs" : "charts"));
+		let cancel: (() => void) | undefined;
+		const frame = requestAnimationFrame(() => {
+			// Leave the first idle slice after navigation for input. Limit the
+			// wait on busy dashboards, including continuous live updates.
+			if (stage === "tabs" && typeof window.requestIdleCallback === "function") {
+				const idle = window.requestIdleCallback(next, { timeout: 300 });
+				cancel = () => window.cancelIdleCallback(idle);
+			} else {
+				const timer = window.setTimeout(next, 0);
+				cancel = () => window.clearTimeout(timer);
+			}
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			cancel?.();
+		};
+	}, [stage]);
+	return stage;
+}
+
 export default function ServerDetail() {
+	const entry = useDetailEntry();
 	useLayoutEffect(() => {
 		window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 	}, []);
@@ -97,27 +127,19 @@ export default function ServerDetail() {
 		return <Suspense fallback={<div className="mx-auto w-full max-w-5xl server-info"><ServerDetailOverview server_id={server_id!}/><DetailSectionLoading /></div>}><OfflineServerDetail key={server.id} server={server} now={lastData.now} initialTab={currentTab} onTabIntent={warmTab} /></Suspense>;
 	}
 
-	const networkSection = (
-		<LocalErrorBoundary resetKey={server_id}>
-			<Suspense fallback={<DetailSectionLoading />}>
-				<ServerNetworkSection server_id={Number(server_id)} standalone={currentTab === "Network"} />
-			</Suspense>
-		</LocalErrorBoundary>
-	);
-
 	return (
 		<div className="mx-auto w-full max-w-5xl px-0 flex flex-col gap-4 server-info">
 			<ServerDetailOverview server_id={server_id} />
 			<section className="flex items-center my-2 w-full">
 				<Separator className="flex-1" />
 				<div className="flex justify-center w-full max-w-sm">
-					<TabSwitch
+					{entry === "overview" ? <div aria-hidden="true" className="invisible p-[3px] text-[13px]"><div className="py-2">&nbsp;</div></div> : <TabSwitch
 						tabs={tabs}
                         labels={{Connectivity:networkCard.label}}
 						currentTab={currentTab}
 						setCurrentTab={selectTab}
 						onTabIntent={warmTab}
-					/>
+					/>}
 				</div>
 				<Separator className="flex-1" />
 			</section>
@@ -127,19 +149,21 @@ export default function ServerDetail() {
 			</section> */}
 
 			<div ref={viewportRef} data-detail-viewport className={`detail-viewport flex flex-col gap-4 min-w-0${currentTab === "Connectivity" ? " -mt-6" : ""}`}>
+			{entry !== "charts" && currentTab === "Detail" ? <DetailSectionLoading /> : <>
 			<VisitedChartPanel key={chartScope + ":detail"} active={currentTab === "Detail"}>
 				<Suspense fallback={<DetailSectionLoading />}>
 					<div className="flex min-w-0 flex-col gap-4">
 						<LocalErrorBoundary resetKey={server_id}>
 							<ServerDetailChart server_id={server_id} />
 						</LocalErrorBoundary>
-						{combinedNetwork && networkSection}
 					</div>
 				</Suspense>
 			</VisitedChartPanel>
-			{!combinedNetwork && <VisitedChartPanel key={chartScope + ":network"} active={currentTab === "Network"}>
-				<ServerNetworkSection server_id={Number(server_id)} standalone />
-			</VisitedChartPanel>}
+			{/* Keep the same chart instance when live settings move it between views. */}
+			<VisitedNetworkPanel key={chartScope + ":network"} active={currentTab === "Network" || (currentTab === "Detail" && combinedNetwork)}>
+				<ServerNetworkSection server_id={Number(server_id)} standalone={!combinedNetwork} />
+			</VisitedNetworkPanel>
+			</>}
 			{currentTab !== "Detail" && currentTab !== "Network" && <DetailPanel key={server_id + ":" + currentTab}>
 			{(currentTab === "BGP" || currentTab === "Streaming") && <Suspense fallback={<DetailSectionLoading />}><ServerNetworkInsight key={server_id+currentTab} serverId={Number(server_id)} kind={currentTab === "BGP" ? "bgp" : "streaming"}/></Suspense>}
 			{currentTab === "ReturnRoute" && <ServerReturnRoute key={server_id} serverId={Number(server_id)}/>}

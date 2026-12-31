@@ -33,7 +33,9 @@ async function setup(page: Page, loggedIn = false) {
         const body =
             route.request().method() === "POST" ? route.request().postDataJSON() : undefined
         const error = (error: string) => route.fulfill({ json: { success: false, error } })
-        if (url.pathname === "/api/v1/setting")
+        if (url.pathname === "/api/v1/login-options")
+            data = { config: { language: "zh-CN", oauth2_providers: ["GitHub"] } }
+        else if (url.pathname === "/api/v1/setting")
             data = {
                 config: {
                     language: "zh-CN",

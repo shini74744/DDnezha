@@ -34,7 +34,7 @@ describe("chart primitives", () => {
 		const { container } = render(
 			<ChartContainer config={chartConfig} onPointerDownCapture={pointer}
 				onKeyDownCapture={keyboard} onFocusCapture={focus} onBlurCapture={blur}>
-				<svg data-testid="plot" className="recharts-surface" tabIndex={0} />
+				<svg data-testid="plot" className="recharts-surface" tabIndex={-1} />
 			</ChartContainer>,
 		);
 		const plot = screen.getByTestId("plot");

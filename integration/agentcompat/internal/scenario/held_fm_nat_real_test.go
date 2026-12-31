@@ -59,7 +59,7 @@ func TestHeldLegacyFMSessionUsesExistingDashboardAndAgent(t *testing.T) {
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
-	realFixture, readiness, patClient := startHeldRealFixture(t, ctx, paths, "00000000-0000-0000-0000-000000000118", "held-fm")
+	realFixture, readiness, patClient := startHeldRealFixture(t, ctx, paths, "held-fm")
 	dashboardInstance, agentInstance := realFixture.dashboard, realFixture.agent
 	t.Cleanup(func() { _, _ = realFixture.Close(context.Background(), false, false, false) })
 	plan := heldFMTestPlan(t, StressSessionFM)
@@ -115,7 +115,7 @@ func TestHeldNATSessionUsesExistingDashboardAndAgent(t *testing.T) {
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
-	realFixture, readiness, patClient := startHeldRealFixture(t, ctx, paths, "00000000-0000-0000-0000-000000000119", "held-nat")
+	realFixture, readiness, patClient := startHeldRealFixture(t, ctx, paths, "held-nat")
 	dashboardInstance, agentInstance := realFixture.dashboard, realFixture.agent
 	t.Cleanup(func() { _, _ = realFixture.Close(context.Background(), false, false, false) })
 	plan := heldNATTestPlan(t)
@@ -193,11 +193,11 @@ func heldRealNATProfilePresentWithQuery(ctx context.Context, profileID uint64, q
 	return false, nil
 }
 
-func startHeldRealFixture(t *testing.T, ctx context.Context, paths contract.Paths, uuid, name string) (*heldRealFixture, agent.Readiness, *client.Client) {
+func startHeldRealFixture(t *testing.T, ctx context.Context, paths contract.Paths, name string) (*heldRealFixture, agent.Readiness, *client.Client) {
 	t.Helper()
 	dashboardInstance, err := dashboard.Start(ctx, dashboard.StartConfig{SourceDir: paths.NezhaSource().String(), ReceiptGate: true})
 	require.NoError(t, err)
-	agentInstance, err := agent.Start(ctx, agent.AgentStartConfig{SourceDir: paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: dashboardInstance.AgentSecret(), UUID: uuid})
+	agentInstance, err := agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{SourceDir: paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint()})
 	require.NoError(t, err)
 	require.NoError(t, dashboardInstance.WaitForReceiptAccepted(ctx))
 	require.NoError(t, dashboardInstance.ReleaseReceipt(ctx))

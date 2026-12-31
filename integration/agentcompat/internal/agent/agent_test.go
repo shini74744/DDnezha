@@ -21,7 +21,7 @@ import (
 func TestAgent_BecomesOnlineOverH2C(t *testing.T) {
 	// Given
 	dashboardInstance := startTestDashboardWithReceiptGate(t)
-	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{UUID: "00000000-0000-0000-0000-000000000081"})
+	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{})
 	receiptAccepted := make(chan error, 1)
 	go func() { receiptAccepted <- dashboardInstance.WaitForReceiptAccepted(t.Context()) }()
 	select {
@@ -67,7 +67,6 @@ func TestAgent_BecomesOnlineOverVerifiedTLS(t *testing.T) {
 	// Given
 	dashboardInstance := startTestDashboard(t, true)
 	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{
-		UUID:       "00000000-0000-0000-0000-000000000082",
 		TLS:        true,
 		CAFilePath: dashboardInstance.TLSCACertificatePath(),
 	})
@@ -101,7 +100,6 @@ func TestAgent_RejectsUnknownTLSAuthority(t *testing.T) {
 	require.NoError(t, fixtureErr)
 	require.NoError(t, os.WriteFile(wrongCAPath, wrongFixture.CAPEM(), 0o600))
 	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{
-		UUID:       "00000000-0000-0000-0000-000000000086",
 		TLS:        true,
 		Debug:      true,
 		CAFilePath: wrongCAPath,
@@ -131,7 +129,6 @@ func TestAgent_AssertNeverOnlineFailsClosedWhenDashboardUnavailable(t *testing.T
 	// Given
 	dashboardInstance := startTestDashboard(t, false)
 	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{
-		UUID:   "00000000-0000-0000-0000-000000000087",
 		Secret: "wrong-agent-secret",
 	})
 	require.NoError(t, dashboardInstance.Stop(context.Background()))
@@ -147,7 +144,6 @@ func TestAgent_RejectsInvalidSecret(t *testing.T) {
 	// Given
 	dashboardInstance := startTestDashboard(t, false)
 	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{
-		UUID:   "00000000-0000-0000-0000-000000000083",
 		Secret: "wrong-agent-secret",
 	})
 
@@ -164,7 +160,7 @@ func TestAgent_RejectsInvalidSecret(t *testing.T) {
 func TestAgent_StopsCleanly(t *testing.T) {
 	// Given
 	dashboardInstance := startTestDashboard(t, false)
-	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{UUID: "00000000-0000-0000-0000-000000000084"})
+	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{})
 	require.NoError(t, waitForAgentReady(t, agentInstance, dashboardInstance))
 
 	// When
@@ -181,7 +177,7 @@ func TestAgent_StopsCleanly(t *testing.T) {
 func TestAgent_StopRemovesAgentFromOnlineOnlyList(t *testing.T) {
 	// Given
 	dashboardInstance := startTestDashboard(t, false)
-	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{UUID: "00000000-0000-0000-0000-000000000088"})
+	agentInstance := startTestAgent(t, dashboardInstance, AgentStartConfig{})
 	require.NoError(t, waitForAgentReady(t, agentInstance, dashboardInstance))
 	stopContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -234,23 +230,13 @@ func startTestDashboardWithReceiptGate(t *testing.T) *dashboard.Dashboard {
 
 func startTestAgent(t *testing.T, dashboardInstance *dashboard.Dashboard, config AgentStartConfig) *Agent {
 	t.Helper()
-	if config.Secret == "" {
-		config.Secret = dashboardInstance.AgentSecret()
-	}
 	if config.TLS {
 		config.Endpoint = dashboardInstance.TLSEndpoint()
 	} else {
 		config.Endpoint = dashboardInstance.Endpoint()
 	}
-	instance, err := Start(t.Context(), AgentStartConfig{
-		SourceDir:  testAgentSourceDir(t),
-		Endpoint:   config.Endpoint,
-		Secret:     config.Secret,
-		UUID:       config.UUID,
-		TLS:        config.TLS,
-		Debug:      config.Debug,
-		CAFilePath: config.CAFilePath,
-	})
+	config.SourceDir = testAgentSourceDir(t)
+	instance, err := StartRegistered(t.Context(), dashboardInstance, config)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		cleanupContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)

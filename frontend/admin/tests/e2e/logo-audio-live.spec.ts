@@ -13,7 +13,13 @@ for(const width of [390,1920])test("logo sound toggle at width "+width,async({pa
  await page.route("**/fixture.mp4",r=>r.fulfill({contentType:"video/mp4",body:Buffer.from([0])}));
  await page.route("**/api/v1/setting",r=>r.fulfill({json:{success:true,data:{config:{language:"zh-CN",site_name:"声音测试",custom_code:"",appearance_config:JSON.stringify(config)}}}}));
  await page.setViewportSize({width,height:900});await page.goto("/");
- const logo=page.locator(".header-logo");await expect(logo).toHaveAttribute("aria-label","开启背景声音");
+ await page.locator("video").evaluate((v: HTMLVideoElement) => {
+  Object.defineProperty(v,"readyState",{value:2});
+  v.dispatchEvent(new Event("loadeddata"));
+ });
+ const logo=page.locator("button.nz-logo-sound");
+ await expect(page.locator(".header-logo")).toBeVisible();
+ await expect(logo).toHaveAttribute("aria-label","开启背景声音");
  await expect(page.locator(".nz-background-sound")).toHaveCount(0);
  await logo.click();await expect(logo).toHaveAttribute("aria-label","关闭背景声音");
  expect(await page.locator("video").evaluate((v:HTMLVideoElement)=>v.muted)).toBe(false);

@@ -258,9 +258,10 @@ export function FMComponent({
                 ws.close()
             }
         }, 1000)
+        const requestEpoch = generation
         return () => {
             active = false
-            generation.current++
+            requestEpoch.current++
             clearInterval(timer)
             ws.onopen = ws.onclose = ws.onerror = ws.onmessage = null
             ws.close()

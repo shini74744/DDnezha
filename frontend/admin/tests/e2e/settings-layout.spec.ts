@@ -11,19 +11,20 @@ const tabs = [
     ["在线用户", "/online-user"],
     ["防火墙", "/waf"],
     ["API 令牌", "/api-tokens"],
+    ["数据备份", "/backup"],
     ["系统设置", ""],
 ] as const
 const defaults = (file: string) => ({
     version: 1,
     enabled: false,
     features: Object.fromEntries(
-        JSON.parse(fs.readFileSync(new URL("../../src/lib/" + file, import.meta.url), "utf8")).map(
+        JSON.parse(fs.readFileSync(new URL("../../../../appearance/defaults/" + file, import.meta.url), "utf8")).map(
             (d: any) => [d.key, { ...d.defaults }],
         ),
     ),
 })
 export async function mockSettings(page: Page, beauty = false, role = 0) {
-    const dashboard = defaults("dashboard-appearance-manifest.json")
+    const dashboard = defaults("dashboard-manifest.json")
     dashboard.enabled = beauty
     dashboard.features.font.enabled = false
     dashboard.features.brand.enabled = false
@@ -51,7 +52,7 @@ export async function mockSettings(page: Page, beauty = false, role = 0) {
             }
         if (path === "/api/v1/setting/appearance")
             data = {
-                config: defaults("appearance-manifest.json"),
+                config: defaults("manifest.json"),
                 custom_code: "",
                 revision: "test",
                 current_template: "user-dist",
@@ -61,6 +62,13 @@ export async function mockSettings(page: Page, beauty = false, role = 0) {
         if (path === "/api/v1/setting/display")
             data = { statistics_split: true, detail_network_split: true }
         if (path === "/api/v1/setting/connectivity") data = {revision:"test",items:[],defaults:[],max_targets:120}
+        if (path === "/api/v1/backup") data = {
+            plan: { mode: "manual", backup_type: "incremental", target_ids: [], encrypt: false, interval_minutes: 60, daily_time: "03:00" },
+            targets: [], active: null,
+        }
+        if (path === "/api/v1/backup/history") data = { items: [], total: 0 }
+        if (path === "/api/v1/setting/latency" || path === "/api/v1/setting/return-route")
+            data = {revision:"test", targets:[], enabled:false, interval_hours:6, retention_days:1, protocol:"tcp"}
         if (path === "/api/v1/online-user") data = { count: 0, value: [] }
         if (path === "/api/v1/waf") data = { count: 0, value: [] }
         await route.fulfill({ json: { success: true, data } })
@@ -80,7 +88,7 @@ for (const width of [320, 390, 768, 1872])
                 const writes = await mockSettings(page, beauty)
                 await page.goto(base + "/appearance")
                 const nav = page.locator(".settings-navigation")
-                await expect(nav.getByRole("tab")).toHaveCount(9)
+                await expect(nav.getByRole("tab")).toHaveCount(tabs.length)
                 if (width < 640) {
                     const boxes = await nav.getByRole("tab").evaluateAll(elements =>
                         elements.map(el => {
@@ -88,15 +96,14 @@ for (const width of [320, 390, 768, 1872])
                             return {x,y,width,height}
                         }),
                     )
-                    // Nine tabs fill five contiguous rows; the last row has one item.
+                    // Ten admin tabs form five contiguous pairs on small screens.
                     expect(new Set(boxes.map(b => b.y)).size).toBe(5)
-                    for (let i=0; i<8; i+=2) {
+                    for (let i=0; i<boxes.length; i+=2) {
                         expect(boxes[i].y).toBe(boxes[i+1].y)
                         expect(boxes[i].height).toBeGreaterThanOrEqual(44)
                         expect(boxes[i].x).toBe(boxes[0].x)
                         expect(boxes[i+1].x).toBeGreaterThan(boxes[i].x)
                     }
-                    expect(boxes[8].x).toBe(boxes[0].x)
                     expect((await nav.boundingBox())!.height).toBeLessThanOrEqual(254)
                 }
                 const original = await nav.elementHandle()
@@ -130,7 +137,7 @@ for (const width of [320, 390, 768, 1872])
                 }
                 await page.goBack()
                 await expect(
-                    nav.getByRole("tab", { name: "API 令牌", exact: true }),
+                    nav.getByRole("tab", { name: "数据备份", exact: true }),
                 ).toHaveAttribute("aria-selected", "true")
                 await page.goForward()
                 await expect(

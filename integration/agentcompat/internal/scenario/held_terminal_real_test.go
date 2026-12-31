@@ -21,7 +21,7 @@ func TestHeldTerminalSessionUsesExistingDashboardAndAgent(t *testing.T) {
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
-	realFixture, readiness, patClient := startHeldRealFixture(t, ctx, paths, "00000000-0000-0000-0000-000000000118", "held-terminal")
+	realFixture, readiness, patClient := startHeldRealFixture(t, ctx, paths, "held-terminal")
 	dashboardInstance, agentInstance := realFixture.dashboard, realFixture.agent
 	t.Cleanup(func() { _, _ = realFixture.Close(context.Background(), false, false, false) })
 	plan := heldTestPlan(t)

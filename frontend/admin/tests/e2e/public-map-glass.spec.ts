@@ -72,8 +72,8 @@ for(const inline of [false,true]) {
   for(const p of positions){
    await page.mouse.move(box.x+p.x,box.y+p.y);
    await expect(card).toHaveAttribute("data-glass-hover","true");
-   await expect.poll(()=>card.evaluate(el=>parseFloat((el as HTMLElement).style.getPropertyValue("--glass-x")))).toBeCloseTo(p.x,0);
-   await expect.poll(()=>card.evaluate(el=>parseFloat((el as HTMLElement).style.getPropertyValue("--glass-y")))).toBeCloseTo(p.y,0);
+   await expect.poll(()=>card.locator(":scope > .server-glass-sheen").evaluate(el=>parseFloat((el as HTMLElement).style.getPropertyValue("--glass-x")))).toBeCloseTo(p.x,0);
+   await expect.poll(()=>card.locator(":scope > .server-glass-sheen").evaluate(el=>parseFloat((el as HTMLElement).style.getPropertyValue("--glass-y")))).toBeCloseTo(p.y,0);
   }
   const bounds=await card.evaluate(el=>{
    const layer=el.querySelector(".server-glass-sheen")!;

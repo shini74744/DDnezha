@@ -296,7 +296,7 @@ export function AtlasTools({
 					</>
 				)}
 				{start && end && (
-					<small aria-label="全程延迟">
+					<small role="note" aria-label="全程延迟">
 						{route.length
 							? [start, ...route.map((l) => l.to)]
 									.map((k) => names.get(k))
@@ -320,7 +320,7 @@ export function AtlasTools({
 						独立节点 · {stats.isolated.length}
 					</button>
 				)}
-				<div className="atlas-zoom" aria-label="画布缩放">
+				<section className="atlas-zoom" aria-label="画布缩放">
 					<button
 						type="button"
 						aria-label="缩小画布"
@@ -345,7 +345,7 @@ export function AtlasTools({
 					>
 						＋
 					</button>
-				</div>
+				</section>
 			</div>
 			{!!stats.isolated.length && (
 				<section

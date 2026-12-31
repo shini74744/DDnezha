@@ -41,7 +41,11 @@ export function UUIDBlacklist({ onReview }: { onReview: (uuid: string) => void }
         swrFetcher,
         { refreshInterval: 15000 },
     )
-    const total = data?.pagination.total ?? 0
+    const invalidPage = data !== undefined && (
+        !Array.isArray(data?.value) || data.value.some(row => !row || typeof row.uuid !== "string")
+        || !Number.isSafeInteger(data?.pagination?.total) || data.pagination.total < 0
+    )
+    const total = invalidPage ? 0 : data?.pagination?.total ?? 0
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -100,7 +104,7 @@ export function UUIDBlacklist({ onReview }: { onReview: (uuid: string) => void }
                     </Button>
                 </form>
                 <div className="min-h-0 space-y-3 overflow-y-auto pr-1">
-                    {error ? (
+                    {error || invalidPage ? (
                         <p role="alert" className="py-6 text-sm text-destructive">
                             加载失败，请重试。
                         </p>

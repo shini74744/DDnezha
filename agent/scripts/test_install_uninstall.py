@@ -213,6 +213,10 @@ class UninstallTests(unittest.TestCase):
                 self.assertEqual(self.calls(), [])
 
     def test_posix_shell_matrix(self):
+        # Some BusyBox builds prefer their bundled id over the mock on PATH.
+        # Use the same fixture id for each shell, only in this temporary script.
+        mock_id = shlex.quote(str(self.mockbin / "id"))
+        self.script.write_text('id() { ' + mock_id + ' "$@"; }\n' + self.script.read_text())
         for shell in SHELLS:
             with self.subTest(shell=shell):
                 self.assertTrue(Path(shell[0]).exists(), "required test shell missing")

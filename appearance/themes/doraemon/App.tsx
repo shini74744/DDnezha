@@ -37,7 +37,7 @@ const presentation: ServerPresentation = {
 };
 import { SkyControl, type SkyMode } from "./SkyControl";
 import { DoraemonCompanion } from "./Companion";
-import {DoraemonAppearanceProvider} from "./Appearance";
+import {DoraemonAppearanceProvider} from "./AppearanceProvider";
 import {FriendsBanner} from "./Friends";
 import {PocketGadgets,GadgetBackToTop} from "./Gadgets";
 import { NetworkRateContext } from "@/context/network-rate-context";

@@ -2,7 +2,6 @@ import DetailSectionLoading from "@/components/loading/DetailSectionLoading";
 import "@appearance/site/overview-surfaces.css";
 import { ViewportChartTooltip } from "./ViewportChartTooltip";
 import {networkSeriesColor} from "@/lib/network-series-color";
-import "./network-series-color.css";
 import {PaperClip} from "@appearance/themes/paper/PaperStationery";
 import { useLoginUser } from "@/hooks/use-login-user";
 "use client";
@@ -167,7 +166,8 @@ export function NetworkChart({
 	show: boolean;
 }) {
 	const { t } = useTranslation();
-	const [period, setPeriod] = React.useState<MonitorPeriod>("1d");
+	const [requestedPeriod, setPeriod] = React.useState<MonitorPeriod>();
+	const period = requestedPeriod ?? "1d";
 	const { isLogin } = useLoginUser();
 
 	React.useEffect(() => {
@@ -176,7 +176,7 @@ export function NetworkChart({
 		}
 	}, [isLogin, period]);
 
-	const { data: monitorData, isPlaceholderData, isError, isFetching, refetch } = useQuery({
+	const { data: monitorData, isPlaceholderData, isError, isFetching, isFetched, refetch } = useQuery({
 		...monitorQueryOptions(server_id, isLogin ? period : "1d"),
 		enabled: show,
 		refetchOnMount: true,
@@ -223,7 +223,11 @@ export function NetworkChart({
 		return { monitors, transformedData, formattedData, chartDataKey, initChartConfig };
 	}, [monitorData?.data, t]);
 
-	if (!monitorData && !isError) return <DetailSectionLoading />;
+	// Only the initial request should replace the entire chart. A new period
+	// has its own query and a retry clears the error before data arrives.
+	// Keep the controls mounted during both transitions to retain selections.
+	const waiting = !monitorData && !isError;
+	if (waiting && requestedPeriod === undefined && !isFetched) return <DetailSectionLoading />;
 
 	const unavailable = isError || monitorData?.success === false ? (<div role="alert" className="rounded-lg border p-4 text-sm text-muted-foreground">
 			{t("monitor.loadError")}
@@ -234,13 +238,14 @@ export function NetworkChart({
 
 	return (
 		<NetworkChartClient
+			key={JSON.stringify([server_id, isLogin])}
 			historyScope={JSON.stringify([server_id, monitors.map(m => [m.monitor_id, m.monitor_name])])}
 			chartDataKey={chartDataKey}
 			chartConfig={initChartConfig}
 			chartData={transformedData}
 			serverName={monitors[0]?.server_name ?? ""}
 			formattedData={formattedData}
-			unavailable={unavailable}
+			unavailable={waiting ? <DetailSectionLoading /> : unavailable}
 			isPeriodLoading={isPlaceholderData}
 			period={isLogin ? period : "1d"}
 			onPeriodChange={setPeriod}

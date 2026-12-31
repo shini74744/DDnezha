@@ -23,7 +23,7 @@ import GlobalMap from "@/components/GlobalMap";
 import {NativeDesktopSponsor} from "@appearance/site/native-sponsor";
 import {useAppearance, useFeature} from "@appearance/site/context";
 import { visibleResourceCards } from "@appearance/shared/resource-cards";
-import { useDoraResourceCards } from "@appearance/themes/doraemon/Appearance";
+import { useDoraResourceCards } from "@appearance/themes/doraemon/AppearanceProvider";
 import { cpuBandFor, type CpuView } from "@/components/CpuDistribution";
 import GroupSwitch from "@/components/GroupSwitch";
 import { HomeConnecting } from "@/components/HomeConnecting";
@@ -165,7 +165,7 @@ const ServerRows = memo(function ServerRows({now, servers, Card}: RowProps) {
 	// Show the existing rows on the first frame back. Removals, filters, changes
 	// of identity or display settings must take effect on that frame as well.
 	const frame = !live && sameCardInventory(last.current, next) ? last.current : next;
-	useLayoutEffect(() => { last.current = frame; }, [frame.now, frame.servers]);
+	useLayoutEffect(() => { last.current = frame; }, [frame]);
 	return <>{frame.servers.map(server => <Card key={server.id} now={frame.now} serverInfo={server} />)}</>;
 }, (previous, next) => {
 	if (next.active) return previous.active && previous.now === next.now && previous.servers === next.servers && previous.Card === next.Card;

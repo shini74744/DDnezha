@@ -1,3 +1,4 @@
+import { focusOnMount } from "@/lib/focus-on-mount";
 import { useState } from "react";
 import { Search, X } from "lucide-react";
 import AtlasLevelPicker from "./AtlasLevelPicker";
@@ -50,9 +51,9 @@ export default function AtlasConnectionPicker({
 		});
 	}
 	return (
-		<div
+		<fieldset
 			className="atlas-target-picker"
-			role="group"
+
 			aria-label="连线到其他机器"
 		>
 			<strong>从 {source.name} 连线</strong>
@@ -65,16 +66,16 @@ export default function AtlasConnectionPicker({
 			<label className="atlas-search">
 				<Search aria-hidden="true" size={15} />
 				<input
-					autoFocus
+					ref={focusOnMount}
 					aria-label="搜索目标机器"
 					placeholder="搜索机器名或编号"
 					value={query}
 					onChange={(e) => setQuery(e.target.value)}
 				/>
 			</label>
-			<div
+			<fieldset
 				className="atlas-target-results"
-				role="group"
+
 				aria-label="匹配的机器"
 			>
 				{matches.map((n) => (
@@ -95,9 +96,9 @@ export default function AtlasConnectionPicker({
 					</label>
 				))}
 				{matches.length === 0 && <small role="status">没有匹配的机器</small>}
-			</div>
+			</fieldset>
 			{picked.length > 0 && (
-				<div className="atlas-target-chips" role="group" aria-label="已选机器">
+				<fieldset className="atlas-target-chips"  aria-label="已选机器">
 					{picked.map((n) => (
 						<button
 							type="button"
@@ -112,7 +113,7 @@ export default function AtlasConnectionPicker({
 							<X size={12} aria-hidden="true" />
 						</button>
 					))}
-				</div>
+				</fieldset>
 			)}
 			{(overLimit || error) && (
 				<small role="alert">
@@ -135,6 +136,6 @@ export default function AtlasConnectionPicker({
 					连接所选机器{picked.length > 0 && "（" + picked.length + "）"}
 				</button>
 			</div>
-		</div>
+		</fieldset>
 	);
 }

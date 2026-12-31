@@ -80,6 +80,30 @@ describe("chart detailed view", () => {
 		rerender(<ChartDetailButton {...props} scopeKey="8:1d:cpu" />);
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	});
+	it("closes the snapshot when server and NIC change together", () => {
+		const selection = { value: "eth0", names: ["eth0", "eth1"], onChange: vi.fn() };
+		const { rerender } = render(<ChartDetailButton {...props} selection={selection} />);
+		open();
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		rerender(<ChartDetailButton {...props} scopeKey="8:1d:cpu" selection={{ ...selection, value: "eth1" }} />);
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	});
+	it("refreshes a different NIC in the same scope and keeps the dialog open", () => {
+		const selection = { value: "eth0", names: ["eth0", "eth1"], onChange: vi.fn() };
+		const { rerender } = render(<ChartDetailButton {...props} selection={selection} />);
+		open();
+		expect(screen.getByRole("dialog")).toBeInTheDocument();
+		rerender(
+			<ChartDetailButton
+				{...props}
+				data={[...props.data, { timeStamp: String(ts + 90000), value: 99 }]}
+				selection={{ ...selection, value: "eth1" }}
+			/>,
+		);
+		const dialog = screen.getByRole("dialog");
+		expect(within(dialog).getByRole("button", { name: "选择网卡，当前：eth1" })).toBeInTheDocument();
+		expect(readout()).toHaveTextContent("99.0%");
+	});
 	it("steps and locks points, and keyboard navigation uses actual samples", async () => {
 		const user = userEvent.setup();
 		render(<ChartDetailButton {...props} />);
@@ -87,9 +111,12 @@ describe("chart detailed view", () => {
 		fireEvent.click(screen.getByRole("button", { name: "上一点" }));
 		expect(readout()).toHaveTextContent("20.0%");
 		expect(readout()).toHaveTextContent("已锁定");
-		const plot = screen.getByRole("group", { name: /图表选点/ });
+		const plot = screen.getByRole("slider", { name: /图表选点/ });
+		expect(plot).toHaveAttribute("aria-valuenow");
+		expect(plot).toHaveAttribute("aria-valuetext");
 		plot.focus();
 		await user.keyboard("{Home}");
+		expect(plot.getAttribute("aria-valuenow")).toBe(plot.getAttribute("aria-valuemin"));
 		expect(readout()).toHaveTextContent("10.0%");
 		expect(screen.getByRole("button", { name: "上一点" })).toBeDisabled();
 		await user.keyboard("{ArrowRight}");

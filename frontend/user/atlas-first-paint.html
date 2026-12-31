@@ -57,7 +57,7 @@
 </style>
 <main id="atlas-firstpaint" aria-label="链路星图">
  <div class="af-entry">
-  <div class="af-site"><a href="/"><img src="/apple-touch-icon.png" alt=""><span data-site-name></span></a></div>
+  <div class="af-site"><a href="/" aria-label="返回首页"><img src="/apple-touch-icon.png" alt=""><span data-site-name></span></a></div>
   <section class="atlas-shell" aria-label="链路星图">
    <header class="atlas-head"><div><a class="atlas-back" href="/">← 返回首页</a><h1>链路星图</h1></div></header>
    <div class="atlas-connecting"><p class="af-status" role="status">监控连接中</p>
@@ -118,13 +118,13 @@
         write(guides,"i","").style.setProperty("--guide-x",atlasGuideColumn(x)+"px");
         col.style.left=x+"px"; const heading=write(col, "h2", label); heading.style.marginTop=y+"px"; return col;
       });
-      groups.forEach((group,i)=>group.forEach((node,j)=>{
+      groups.forEach((group,i)=>{group.forEach((node,j)=>{
         const el=write(columns[i],"div",node.name+" · "+(node.online?"在线":"离线"),"af-node");
         if(relayNodes.has(node.key))write(el,"small","中转","af-relay-tag");
         const x=node.position?.x??38+i*236, y=node.position?.y??Math.round(56+(j+(count-group.length)/2)*105);
         el.style.left=(x-headings[i].x)+"px";el.style.top=y+"px";
         xy.set(node.key,{key:node.key,id:node.id,x,y,level:i});width=Math.max(width,x+154+(relayEdges.size?atlasRelayGutter:38));height=Math.max(height,y+74+(relayEdges.size?atlasRelayGutter:28));
-      }));
+      });});
       const layout=routeLinks(Array.from(xy.values()),links,relayEdges);
       width=Math.max(width,Math.ceil(layout.right));height=Math.max(height,Math.ceil(layout.bottom));
       grid.style.width=width+"px";grid.style.height=height+"px";
@@ -134,7 +134,7 @@
       const mask=document.createElementNS(svgNS,"mask");
       mask.id="af-card-silhouettes";mask.setAttribute("maskUnits","userSpaceOnUse");
       for(const [key,value] of Object.entries({x:0,y:0,width,height}))mask.setAttribute(key,String(value));
-      function rectangle(x,y,w,h,r,fill){
+      const rectangle=(x,y,w,h,r,fill)=>{
         const rect=document.createElementNS(svgNS,"rect");
         for(const [key,value] of Object.entries({x,y,width:w,height:h,rx:r,fill,stroke:"none"}))rect.setAttribute(key,String(value));
         mask.append(rect);

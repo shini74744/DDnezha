@@ -1,4 +1,5 @@
 import type React from "react";
+import { useScopedState } from "@/hooks/use-scoped-state";
 import { LoginClientContext, useLoginClient, useLoginUser } from "@/hooks/use-login-user";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { announceSessionEnded, onSessionEnded } from "../../../shared/session-ended";
@@ -66,7 +67,7 @@ export function AuthenticatedWebSocketProvider(props: Omit<WebSocketProviderProp
  }, [clearViewer, loginClient]);
  // A new viewer gets a new data cache and socket. Old responses, chart history,
  // and the guest's earlier "show hidden" choice cannot cross this boundary.
- const dataClient = useMemo(() => new QueryClient(), [viewer]);
+
  useEffect(() => {
   const off = onSessionEnded(() => {
    if (!readCookie("nz-jwt")) clearViewer("", false);
@@ -85,10 +86,15 @@ export function AuthenticatedWebSocketProvider(props: Omit<WebSocketProviderProp
   };
  }, [clearViewer, loginClient, isLogin]);
  return <LoginClientContext.Provider value={loginClient}>
-  <QueryClientProvider client={dataClient}>
+  <ViewerCache key={viewer}>
    <WebSocketProvider key={viewer} {...props} authenticated={isLogin} viewerId={viewer} onSessionClosed={verifySession} />
-  </QueryClientProvider>
+  </ViewerCache>
  </LoginClientContext.Provider>;
+}
+
+function ViewerCache({ children }: { children: React.ReactNode }) {
+ const [client] = useState(() => new QueryClient());
+ return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
 export const WebSocketProvider: React.FC<WebSocketProviderProps> = ({
@@ -98,14 +104,12 @@ export const WebSocketProvider: React.FC<WebSocketProviderProps> = ({
  viewerId,
  onSessionClosed,
 }) => {
-	const [lastData, setLastData] = useState<NezhaWebsocketResponse | null>(null);
-	const [messageHistory, setMessageHistory] = useState<
-		NezhaWebsocketResponse[]
-	>([]);
+ // Rotate the socket and its snapshots together, without re-mounting consumers.
+ const scope = JSON.stringify([url, viewerId]);
+ const [lastData, setLastData] = useScopedState<NezhaWebsocketResponse | null>(scope, null);
+ const [messageHistory, setMessageHistory] = useScopedState<NezhaWebsocketResponse[]>(scope, []);
 	// A page-session display preference only; never persisted as authorization.
-	const [showDisplayHidden, setShowDisplayHidden] = useState(false);
-// biome-ignore lint/correctness/useExhaustiveDependencies: Reset the page-session visibility choice whenever authentication changes.
-	useEffect(() => { setShowDisplayHidden(false); }, [authenticated]);
+	const [showDisplayHidden, setShowDisplayHidden] = useScopedState(JSON.stringify([scope, authenticated]), false);
 	const inventoryData = useMemo(() => lastData ? {...lastData, servers: lastData.servers.filter(server => authenticated || showDisplayHidden || !server.hide_for_display)} : null, [lastData, showDisplayHidden, authenticated]);
 	const displayHiddenCount = lastData?.servers.filter(server => server.hide_for_display).length ?? 0;
 	const [connected, setConnected] = useState(false);
@@ -195,7 +199,7 @@ export const WebSocketProvider: React.FC<WebSocketProviderProps> = ({
    isConnecting.current = false;
    scheduleRetry();
   }
- }, [cleanup, url, onSessionClosed]);
+ }, [cleanup, url, onSessionClosed, setLastData, setMessageHistory]);
 
  const reconnect = useCallback(() => {
   if (!active.current) return;
@@ -255,7 +259,7 @@ export const WebSocketProvider: React.FC<WebSocketProviderProps> = ({
    window.clearInterval(watchdog);
    window.removeEventListener("pagehide", pause);
   };
- }, [cleanup, connect, viewerId]);
+ }, [cleanup, connect, setLastData, setMessageHistory]);
 
 	const contextValue: WebSocketContextType = {
 		inventoryData, showDisplayHidden, setShowDisplayHidden, displayHiddenCount,

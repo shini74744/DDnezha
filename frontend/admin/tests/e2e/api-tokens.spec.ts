@@ -53,8 +53,8 @@ test("admin can revoke an API token via UI revoke button", async ({ page }) => {
     const row = page.getByRole("row").filter({ hasText: name })
     await expect(row).toBeVisible()
 
-    page.once("dialog", (dialog) => dialog.accept())
     await row.getByRole("button", { name: /Revoke|吊销/ }).click()
+    await page.getByRole("alertdialog").getByRole("button", { name: /^(确认|确定|Confirm)$/i }).click()
 
     await expect(row).toHaveCount(0)
 

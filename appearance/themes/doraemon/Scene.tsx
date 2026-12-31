@@ -1,5 +1,5 @@
 import { art } from "./assets";
-import {useDoraFeature} from "./Appearance";
+import {useDoraFeature} from "./AppearanceProvider";
 import {GadgetIcon} from "./Gadgets";
 import { useDoraMotion } from "./use-motion";
 export function DoraemonScene() {

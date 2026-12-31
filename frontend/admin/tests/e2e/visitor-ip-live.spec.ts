@@ -20,14 +20,14 @@ for(const mobile of [false,true])test("visitor runtime honors endpoints and visi
   if(u.origin!==baseURL)return r.abort();return r.continue();
  });
  await page.goto("/");await expect(page.locator("#ip-base")).toContainText("Japan · Tokyo");
- if(mobile){expect(requests).toEqual(["custom-ip.test"]);await expect(page.locator("#ip-net")).toBeEmpty();await expect(page.locator("#ip-base")).not.toContainText("AS64500")}
+ if(mobile){expect(requests).toEqual(["custom-ip.test"]);await expect(page.locator("#ip-net")).toHaveCount(0);await expect(page.locator("#ip-base")).not.toContainText("AS64500")}
  else{
   await expect(page.locator("#ip-base")).toContainText("AS64500 Example Net");await expect(page.locator("#ip-net")).toContainText("Custom");
   const initial=(await page.locator("#ip-net").textContent())!;const names=["Custom A","Custom B","Custom C"];let index=names.findIndex(n=>initial.includes(n));
   for(let i=0;i<3;i++){await page.waitForTimeout(250);await page.locator("#ip-net").click();index=(index+1)%3;await expect(page.locator("#ip-net")).toContainText(names[index]);}
  }
  Object.assign(f,{showRegion:false,showASN:false,showOrganization:false,showDownlink:false,networkEnabled:false});requests.length=0;
- await page.reload();await expect(page.locator("#ip-base")).toHaveText("203.0.113.9");await expect(page.locator("#ip-net")).toBeEmpty();
+ await page.reload();await expect(page.locator("#ip-base")).toHaveText("203.0.113.9");await expect(page.locator("#ip-net")).toHaveCount(0);
  await page.waitForTimeout(200);expect(requests).toEqual(["custom-ip.test"]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
 });

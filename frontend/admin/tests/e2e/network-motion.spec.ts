@@ -12,12 +12,22 @@ async function setup(page: any, features = ["network"], count = 200) {
 	);
 	await expect(page.locator("#canvas-nest")).toBeVisible();
 }
-async function renderer(page: any) {
+// Production bundles use a blob URL for the inline worker.
+async function networkWorkers(page: import("@playwright/test").Page) {
+	const workers = await Promise.all(page.workers().map(async worker => {
+		if (worker.url().includes("network.worker")) return worker;
+		const name = await worker.evaluate(() => self.name).catch(() => "");
+		return name === "ddnezha-network-effect" ? worker : null;
+	}));
+	return workers.filter(worker => worker !== null);
+}
+async function renderer(page: import("@playwright/test").Page) {
 	await expect(page.locator("#canvas-nest")).toHaveAttribute(
 		"data-network-renderer",
 		"worker",
 	);
-	return page.workers().find((w: any) => w.url().includes("network.worker"))!;
+	await expect.poll(async () => (await networkWorkers(page)).length).toBe(1);
+	return (await networkWorkers(page))[0]!;
 }
 test("worker keeps drawing during main-thread work and maintains full resolution", async ({
 	browser,
@@ -42,7 +52,7 @@ test("worker keeps drawing during main-thread work and maintains full resolution
 	});
 	await page.evaluate(() => {
 		const end = performance.now() + 650;
-		while (performance.now() < end) {}
+		while (performance.now() < end) { /* Simulate a busy UI thread. */ }
 	});
 	const frames = await worker.evaluate(() => (self as any).__frames);
 	// Prove independent progress, not a frame-rate target on a shared headless host.
@@ -149,10 +159,7 @@ test("config changes, resize, disable and re-enable release transferred canvases
 	await page.evaluate(() => (window as any).setNativeConfig([]));
 	await expect(page.locator("#canvas-nest")).toHaveCount(0);
 	await expect
-		.poll(
-			() =>
-				page.workers().filter((w) => w.url().includes("network.worker")).length,
-		)
+		.poll(async () => (await networkWorkers(page)).length)
 		.toBe(0);
 	await page.evaluate(() => (window as any).setNativeConfig(["network"]));
 	await renderer(page);
@@ -283,10 +290,7 @@ test("worker failure after canvas transfer replaces the canvas and keeps drawing
 	expect(await original!.evaluate((node) => node.isConnected)).toBe(false);
 	await expect(page.locator("#canvas-nest")).toHaveCount(1);
 	await expect
-		.poll(
-			() =>
-				page.workers().filter((w) => w.url().includes("network.worker")).length,
-		)
+		.poll(async () => (await networkWorkers(page)).length)
 		.toBe(0);
 	await expect
 		.poll(() =>

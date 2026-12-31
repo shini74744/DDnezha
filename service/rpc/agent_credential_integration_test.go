@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +81,17 @@ func TestAgentCredentialRealAgentTLSMigration(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	dir := t.TempDir()
+	// Build a private installation alongside the fixture config. A production
+	// Agent refuses configurations outside its own marked directory.
+	executable := "DDnezha"
+	if runtime.GOOS == "windows" {
+		executable += ".exe"
+	}
+	agentBytes, err := os.ReadFile(binary)
+	require.NoError(t, err)
+	binary = filepath.Join(dir, executable)
+	require.NoError(t, os.WriteFile(binary, agentBytes, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".DDnezha-owned"), []byte("DDnezha\n"), 0600))
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "isolated-agent-fixture"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, IsCA: true, BasicConstraintsValid: true, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}}
@@ -93,7 +105,8 @@ func TestAgentCredentialRealAgentTLSMigration(t *testing.T) {
 	require.NoError(t, os.WriteFile(caPath, certificate, 0600))
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	rpcServer := grpc.NewServer(grpc.Creds(credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{tlsPair}, MinVersion: tls.VersionTLS12})))
+	// Stop must drain the final stream cleanup before the fixture restores the singletons.
+	rpcServer := grpc.NewServer(grpc.WaitForHandlers(true), grpc.Creds(credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{tlsPair}, MinVersion: tls.VersionTLS12})))
 	pb.RegisterNezhaServiceServer(rpcServer, &credentialAgentFixtureRPC{tasks: NewNezhaHandler()})
 	stopped := make(chan struct{})
 	go func() { defer close(stopped); _ = rpcServer.Serve(listener) }()

@@ -1,5 +1,5 @@
 import { art } from "./assets";
-import {useDoraFeature} from "./Appearance";
+import {useDoraFeature} from "./AppearanceProvider";
 import {FriendsInteraction} from "./Friends";
 import { useDoraMotion } from "./use-motion";
 // In normal document flow, so the illustration never covers a card or toolbar.

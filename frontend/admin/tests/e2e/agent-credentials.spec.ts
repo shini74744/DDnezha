@@ -18,6 +18,13 @@ for (const width of [360, 1366])
                         },
                     })
                 }, dark)
+                // A third-party profile image is not part of the credential workflow.
+                await page.route("https://api.dicebear.com/**", (route) =>
+                    route.fulfill({
+                        contentType: "image/svg+xml",
+                        body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+                    }),
+                )
                 const errors: string[] = []
                 page.on("pageerror", (e) => errors.push(e.message))
                 page.on("console", (m) => {
@@ -114,7 +121,7 @@ for (const width of [360, 1366])
                 await page.getByRole("menuitem", { name: "Linux", exact: true }).click()
                 await expect
                     .poll(() => page.evaluate(() => (window as any).__copied))
-                    .toContain("install.sh")
+                    .toContain("https://raw.githubusercontent.com/shini74744/DDnezha/main/agent/scripts/install.sh")
                 const copied = await page.evaluate(() => (window as any).__copied)
                 expect(copied).toContain("https://raw.githubusercontent.com/shini74744/DDnezha/main/agent/scripts/install.sh")
                 expect(copied).not.toContain("shini74744/agent/")
@@ -281,7 +288,13 @@ for (const width of [360, 1366])
                 await expect(
                     page.getByRole("button", { name: "删除记录：已删除测试节点", exact: true }),
                 ).toHaveCount(0)
+                await page.route("**/api/v1/waf/uuid-blacklist?*", route =>
+                    route.fulfill({ json: { success: true, data: [] } }), { times: 1 })
                 await page.getByRole("button", { name: "UUID 黑名单", exact: true }).click()
+                const list = page.getByRole("dialog")
+                await expect(list.getByRole("alert")).toContainText("加载失败")
+                await list.getByRole("button", { name: "刷新黑名单" }).click()
+                await expect(list.getByRole("alert")).toHaveCount(0)
                 await expect(page.getByRole("dialog")).toContainText(uuid)
                 await expect(page.getByRole("dialog")).toContainText("已删除测试节点")
                 expect(

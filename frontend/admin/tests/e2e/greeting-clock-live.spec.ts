@@ -22,7 +22,6 @@ test("isolated built release saves custom greetings/colors and renders them on t
   for(const name of ["小时起始色","小时结束色"])await page.getByLabel(name,{exact:true}).fill("#123456");
   for(const name of ["分钟起始色","分钟结束色"])await page.getByLabel(name,{exact:true}).fill("#abcdef");
   for(const name of ["秒钟起始色","秒钟结束色"])await page.getByLabel(name,{exact:true}).fill("#010203");
-  await page.getByRole("button",{name:"页面特效",exact:true}).click();
   // Disable unrelated effects only in this disposable test installation.
   for(const toggle of await page.locator('section > div:first-child > [role="switch"]:visible').all())if(!["分时段问候","时钟渐变"].includes((await toggle.getAttribute("aria-label"))||"")&&await toggle.isChecked())await toggle.click();
   await page.getByRole("switch",{name:"启用内置美化",exact:true}).click();

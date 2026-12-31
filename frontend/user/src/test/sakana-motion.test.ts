@@ -62,7 +62,7 @@ describe("Sakana frame-batched dragging", () => {
 		const flush = () => {
 			const batch = [...frames.values()];
 			frames.clear();
-			batch.forEach((f) => f(16));
+			for (const f of batch) f(16);
 		};
 		return {
 			host,

@@ -58,7 +58,10 @@ for(const variant of ["default","doraemon"])for(const width of [320,390,844,1440
   await expect(network.getByRole("button",{name:"选择网卡，当前：全部"})).toBeVisible();
   await network.scrollIntoViewIfNeeded();const before=await network.boundingBox();
   const tcp=page.locator(".server-charts>div").filter({has:page.getByText("TCP",{exact:true})});
-  const tcpText=await tcp.innerText();
+  // The graph mounts lazily and adds axis text while selecting a NIC.
+  // Assert the two live connection counters before and after the change.
+  const counters=tcp.locator("p");
+  await expect(counters).toHaveText(["TCP","27","UDP","3"]);
   await select(page,network,"eth0");
   await expect(network.getByRole("button",{name:"选择网卡，当前：eth0"})).toBeVisible();
   expect((await network.boundingBox())!.height).toBe(before!.height);
@@ -75,7 +78,7 @@ for(const variant of ["default","doraemon"])for(const width of [320,390,844,1440
   await expect(dialog.getByRole("button",{name:"选择网卡，当前：eth1"})).toBeVisible();
   await expect(dialog.locator("[data-detail-readout]")).not.toHaveText(first);
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
-  expect(await tcp.innerText()).toBe(tcpText);
+  await expect(counters).toHaveText(["TCP","27","UDP","3"]);
   await dialog.screenshot({path:info.outputPath("network-detail.png")});
   await select(page,dialog,"全部");
   await dialog.getByRole("button",{name:"Close",exact:true}).click();

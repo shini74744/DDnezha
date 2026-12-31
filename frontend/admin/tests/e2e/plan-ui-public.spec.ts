@@ -29,8 +29,14 @@ for(const theme of ["default","doraemon"])for(const width of [320,390,1440])for(
  }
 
  const price=card.locator("[data-billing-price]:visible");
- await expect(price).toHaveAttribute("title",/价格: 31USD\/月\n预估剩余价值: ≈16\.00 USD/);
- await expect(card.locator("[data-billing-value]")).toHaveCount(0);
+ const region=card.locator("[data-billing-value]:visible");
+ await expect(region).toHaveCount(1);
+ await expect(price).toContainText("31USD");
+ await expect(region).toHaveAttribute("title",/价格: 31USD\/月\n预估剩余价值: ≈16\.00 USD/);
+ expect(await price.evaluate(el=>el.closest("[title]")===el.closest("[data-billing-value]"))).toBe(true);
+ const expiry=region.locator("[data-billing-expiry]:visible");
+ await expect(expiry).toHaveCount(1);
+ expect(await expiry.evaluate(el=>el.closest("[title]")===el.closest("[data-billing-value]"))).toBe(true);
  await expect(card.getByText(/预估剩余价值/)).toHaveCount(0);
  await page.evaluate(()=>document.fonts.ready);
  await expect.poll(()=>card.evaluate(el=>(el as HTMLElement).offsetHeight)).toBeGreaterThan(0);
@@ -55,6 +61,8 @@ for(const theme of ["default","doraemon"])for(const width of [320,390,1440])for(
   if(["2000Mbps","2TB/月","IPv4","IPv6","163PP/CN2","CMI/CMIN2","10099/9929","三网顶级优化","IX","5"].includes((await badge.textContent())!.trim()))expect(metrics.height).toBe(18);
  }
  for(const link of await card.locator("[data-server-link-tags] a:visible").all()){
+  await link.scrollIntoViewIfNeeded();
+  await expect(link).toBeInViewport();
   await expect(link.locator("[data-plan-badge-text]")).toHaveAttribute("data-badge-painted","true");
   const sizes=await link.evaluate(el=>{
    const baseline=el.cloneNode(false) as HTMLElement;
@@ -68,6 +76,8 @@ for(const theme of ["default","doraemon"])for(const width of [320,390,1440])for(
  }
  const badges=compactBadges;
  for(const badge of await badges.all()){
+  await badge.scrollIntoViewIfNeeded();
+  await expect(badge).toBeInViewport();
   await expect(badge.locator(":scope > [data-plan-badge-text]")).toHaveCount(1);
   await expect(badge.locator("[data-plan-badge-text]")).toHaveCSS("align-self","center");
   await expect(badge.locator("[data-plan-badge-text]")).toHaveCSS("text-box-trim","none");

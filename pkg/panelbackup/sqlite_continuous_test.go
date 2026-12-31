@@ -77,3 +77,34 @@ func TestSQLiteSnapshotCompletesWithContinuousWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestSQLiteSnapshotLockCancellationAndRecovery(t *testing.T) {
+	source, db := testSource(t)
+	pool, err := db.DB()
+	require.NoError(t, err)
+	writer, err := pool.Conn(context.Background())
+	require.NoError(t, err)
+	defer writer.Close()
+	_, err = writer.ExecContext(context.Background(), "BEGIN EXCLUSIVE")
+	require.NoError(t, err)
+	defer writer.ExecContext(context.Background(), "ROLLBACK")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	err = SQLiteSnapshot(ctx, source.Database, filepath.Join(t.TempDir(), "cancelled.db"))
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Less(t, time.Since(start), 2*time.Second)
+
+	dest := filepath.Join(t.TempDir(), "complete.db")
+	result := make(chan error, 1)
+	go func() { result <- SQLiteSnapshot(context.Background(), source.Database, dest) }()
+	select {
+	case e := <-result:
+		t.Fatalf("shared reader acquired an exclusive database or gave up early: %v", e)
+	case <-time.After(100 * time.Millisecond):
+	}
+	_, err = writer.ExecContext(context.Background(), "ROLLBACK")
+	require.NoError(t, err)
+	require.NoError(t, <-result)
+}

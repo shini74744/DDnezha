@@ -31,7 +31,15 @@ export function TerminalSessionsPanel({ serverId, open, mode, current, disconnec
         setLoading(true); setError("")
         try {
             const result = await sessionRequest<SessionList>("list", { server_id: serverId })
-            if (generation.current === request) setList(result)
+            if (generation.current !== request) return
+            if (!Array.isArray(result?.native) || !Array.isArray(result?.tmux)
+                || result.native.some(row => !row)
+                || result.tmux.some(row => !row || !Array.isArray(row.windows))) {
+                setList(null)
+                setError("会话列表格式异常，请刷新重试")
+                return
+            }
+            setList(result)
         } catch (e) { if (generation.current === request) setError(message(e)) }
         finally { if (generation.current === request) setLoading(false) }
     }, [serverId])
@@ -40,7 +48,8 @@ export function TerminalSessionsPanel({ serverId, open, mode, current, disconnec
         setList(null); setInstall({ state: "idle", message: "" })
         void load()
         void sessionRequest<InstallState>("tmux/install-status", { server_id: serverId }).then(setInstall).catch(() => {})
-        return () => { generation.current++ }
+        const requestEpoch = generation
+        return () => { requestEpoch.current++ }
     }, [serverId, load])
     useEffect(() => { if (open) void load() }, [open, mode, load, current?.session_id, current?.keep])
     useEffect(() => { onInstall(install) }, [install, onInstall])

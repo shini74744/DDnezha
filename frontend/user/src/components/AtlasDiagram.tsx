@@ -1,6 +1,7 @@
 import { formatSpeed } from "@appearance/site/format-speed";
 import {
 	useLayoutEffect,
+	useCallback,
 	useEffect,
 	useMemo,
 	useRef,
@@ -243,6 +244,8 @@ function cableClip(points: Position[], width: number, height: number) {
 	}
 	return outline;
 }
+const lineKey = (l: AtlasLine) => l.from + ">" + l.to;
+
 export default function AtlasDiagram({
 	viewport,
 	data,
@@ -284,7 +287,7 @@ export default function AtlasDiagram({
 		last?: AtlasPosition;
 		edges: { el: SVGGElement; path: string; line: AtlasLine }[];
 	} | null>(null);
-	function clearPreview() {
+	const clearPreview = useCallback(() => {
 		const preview = dragPreview.current;
 		if (!preview) return;
 		preview.card.style.removeProperty("transform");
@@ -297,7 +300,7 @@ export default function AtlasDiagram({
 			for (const path of edge.el.querySelectorAll("path"))
 				path.setAttribute("d", edge.path);
 		dragPreview.current = null;
-	}
+	}, []);
 	const bodyDrag = useRef<{
 		key: string;
 		id: number;
@@ -324,7 +327,7 @@ export default function AtlasDiagram({
 		frame: number;
 		bend?: (dx: number, dy: number) => string;
 	} | null>(null);
-	function clearRelay() {
+	const clearRelay = useCallback(() => {
 		const drag = relayDrag.current;
 		if (!drag) return;
 		cancelAnimationFrame(drag.frame);
@@ -336,7 +339,7 @@ export default function AtlasDiagram({
 				path.setAttribute("d", drag.original);
 		}
 		relayDrag.current = null;
-	}
+	}, []);
 	function moveRelay(e: PointerEvent<SVGPathElement>) {
 		const drag = relayDrag.current,
 			board = plane.current;
@@ -390,21 +393,21 @@ export default function AtlasDiagram({
 			if (!cancel && key) onInsertRelay?.(drag.wire, key);
 		}
 	}
-	function cancelArm() {
+	const cancelArm = useCallback(() => {
 		clearRelay();
 		held.current = null;
 		ghost.current?.removeAttribute("d");
 		setArmed("");
-	}
-	function stopHold() {
+	}, [clearRelay]);
+	const stopHold = useCallback(() => {
 		clearTimeout(longPress.current);
-	}
+	}, []);
 	useEffect(
 		() => () => {
 			stopHold();
 			cancelAnimationFrame(raf.current);
 		},
-		[],
+		[stopHold],
 	);
 	useEffect(() => {
 		if (!editable) {
@@ -413,7 +416,7 @@ export default function AtlasDiagram({
 			setMenu(null);
 			setArmed("");
 		}
-		function escape(e: KeyboardEvent) {
+		function handleEscape(e: KeyboardEvent) {
 			if (e.key === "Escape") {
 				cancelArm();
 				stopHold();
@@ -423,9 +426,9 @@ export default function AtlasDiagram({
 				setHover(null);
 			}
 		}
-		window.addEventListener("keydown", escape);
-		return () => window.removeEventListener("keydown", escape);
-	}, [editable]);
+		window.addEventListener("keydown", handleEscape);
+		return () => window.removeEventListener("keydown", handleEscape);
+	}, [editable, clearPreview, clearRelay, stopHold, cancelArm]);
 	const {
 		points: basePoints,
 		levels,
@@ -487,14 +490,14 @@ export default function AtlasDiagram({
 	const groupFrame = useRef(0),
 		groupPaint = useRef<ReturnType<typeof startGroupDrag> | null>(null);
 	const groupNext = useRef<{ dx: number; dy: number } | null>(null);
-	function clearGroup() {
+	const clearGroup = useCallback(() => {
 		cancelAnimationFrame(groupFrame.current);
 		groupFrame.current = 0;
 		groupNext.current = null;
 		groupPaint.current?.dispose();
 		groupPaint.current = null;
-	}
-	useEffect(() => () => clearGroup(), []);
+	}, []);
+	useEffect(() => () => clearGroup(), [clearGroup]);
 	function previewGroup(level: number, next: AtlasPosition | null) {
 		if (!next || !plane.current) {
 			clearGroup();
@@ -733,7 +736,6 @@ export default function AtlasDiagram({
 		}
 		clearPreview();
 	}
-	const lineKey = (l: AtlasLine) => l.from + ">" + l.to;
 	const focusedNodes = useMemo(
 		() =>
 			focused
@@ -862,12 +864,16 @@ export default function AtlasDiagram({
 		return () => {
 			flow.current?.dispose();
 			flow.current = null;
+			lastFlow.current = null;
 			controller.dispose();
 		};
-	}, [viewport]);
-	useLayoutEffect(() => {
-		flow.current?.sync();
-	}, [data.links, paths]);
+	}, [viewport, stopHold, clearPreview, cancelArm]);
+	const lastFlow = useRef<{ links: typeof data.links; paths: typeof paths } | null>(null);
+ useLayoutEffect(() => {
+  if (lastFlow.current?.links === data.links && lastFlow.current.paths === paths) return;
+  flow.current?.sync();
+  lastFlow.current = { links: data.links, paths };
+ }, [data.links, paths]);
 	const related = new Set(
 		data.links
 			.filter((l) => l.from === activeNode || l.to === activeNode)
@@ -887,7 +893,7 @@ export default function AtlasDiagram({
 			: "";
 	}
 	return (
-		<div
+		<section
 			id="atlas-map-viewport"
 			className="atlas-scroll"
 			ref={viewport}
@@ -897,6 +903,7 @@ export default function AtlasDiagram({
 					"--atlas-step": gridStep + "px",
 				} as React.CSSProperties
 			}
+			// biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users must be able to focus and pan the scroll viewport.
 			tabIndex={0}
 			aria-label="链路拓扑，拖动画布平移，滚轮或双指缩放"
 			onClick={(e) => {
@@ -1059,6 +1066,7 @@ export default function AtlasDiagram({
 														: color,
 											}}
 										/>
+										{/* biome-ignore lint/a11y/useSemanticElements: SVG wire hit testing requires a path. Keyboard activation is handled below. */}
 										<path
 											className="atlas-wire-hit"
 											d={d}
@@ -1176,7 +1184,7 @@ export default function AtlasDiagram({
 										{kind === "good" && (
 											<g
 												data-flow-slot=""
-												aria-hidden="true"
+												focusable="false" tabIndex={-1} aria-hidden="true"
 												pointerEvents="none"
 												style={{ color: color || "var(--a-accent)" }}
 											/>
@@ -1188,6 +1196,7 @@ export default function AtlasDiagram({
 								<text
 									key={key}
 									data-branch-key={key}
+         focusable="false"
 									className={
 										"atlas-branch-label" + wireFocus(label.from, label.to, key)
 									}
@@ -1215,7 +1224,7 @@ export default function AtlasDiagram({
 											? undefined
 											: () => pickWire?.(pickedWire === key ? "" : key)
 									}
-									aria-hidden="true"
+									tabIndex={-1} aria-hidden="true"
 									x={label.x}
 									y={label.y}
 									textAnchor={label.anchor}
@@ -1446,6 +1455,6 @@ export default function AtlasDiagram({
 					</div>,
 					document.body,
 				)}
-		</div>
+		</section>
 	);
 }

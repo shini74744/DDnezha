@@ -46,7 +46,7 @@ test("carrier colors "+width+" inline="+inline+" "+theme+" custom="+custom,async
     await expect(logo).toHaveAttribute("data-carrier-logo",keys[i]);
     await expect(logo).toBeVisible();await expect(logo).toHaveCSS("width","12px");
     await expect(logo).toHaveCSS("height","12px");await expect(logo).toHaveCSS("fill",custom&&keys[i]!=="mobile"?"rgb(0, 0, 0)":"rgb(255, 255, 255)");
-    const lr=await logo.boundingBox(),tr=await badge.locator("span").boundingBox();
+    const lr=await logo.boundingBox(),tr=await badge.locator(".plan-badge-text").boundingBox();
     expect(lr!.x+lr!.width).toBeLessThanOrEqual(tr!.x);
     expect(Math.abs(lr!.y+lr!.height/2-tr!.y-tr!.height/2)).toBeLessThanOrEqual(1);
    }

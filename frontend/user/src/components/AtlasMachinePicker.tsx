@@ -87,7 +87,7 @@ export default function AtlasMachinePicker({
 					</button>
 					<span aria-live="polite">已选 {value.length} 台</span>
 				</div>
-				<div className="atlas-picker-list" role="group" aria-label="匹配的机器">
+				<fieldset className="atlas-picker-list"  aria-label="匹配的机器">
 					{!matches.length && (
 						<p role="status" className="p-3 text-sm">
 							没有匹配的机器
@@ -113,7 +113,7 @@ export default function AtlasMachinePicker({
 							{existing.has(c.machine) && <small>已加入</small>}
 						</label>
 					))}
-				</div>
+				</fieldset>
 				<div className="atlas-picker-tools">
 					<button type="button" onClick={() => setOpen(false)}>
 						完成选择

@@ -76,7 +76,6 @@ export default function ChartDetailButton(props: ChartDetailProps) {
 	const revision = useRef(0);
 	const latestProps = useRef(props);
 	useLayoutEffect(() => { latestProps.current = props; });
-	useEffect(() => setSnapshot(null), [props.scopeKey]);
 	const capture = useCallback(() => {
 		const props = latestProps.current;
 		const points = normalizeDetailPoints(
@@ -93,11 +92,21 @@ export default function ChartDetailButton(props: ChartDetailProps) {
 	}, []);
 	const disabled = props.disabled || !props.data.length;
 	useEffect(() => {
-		if (disabled && !props.selection) setSnapshot(null);
-	}, [disabled,props.selection]);
- useEffect(()=>{
-  if(snapshot && props.selection && (snapshot.selection?.value!==props.selection.value || snapshot.selection?.pending!==props.selection.pending)) capture();
- },[props.selection?.value,props.selection?.pending,snapshot?.selection?.value,snapshot?.selection?.pending,capture]);
+		if (!snapshot) return;
+		// A new server or time range must close the previous detail even when
+		// its network selection also changes in the same render.
+		if (snapshot.scopeKey !== props.scopeKey || (disabled && !props.selection)) {
+			setSnapshot(null);
+			return;
+		}
+		if (
+			props.selection &&
+			(snapshot.selection?.value !== props.selection.value ||
+			 snapshot.selection?.pending !== props.selection.pending)
+		) {
+			capture();
+		}
+	}, [snapshot, props.scopeKey, props.selection, disabled, capture]);
 	const open = snapshot !== null && snapshot.scopeKey === props.scopeKey;
 	return (
 		<div className="chart-detail-entry">
@@ -379,7 +388,7 @@ function ChartDetailView({
  {selection?.pending&&<p role="status" className="text-sm text-muted-foreground">正在读取…</p>}
  {selection?.message&&<p role="alert" className="chart-detail-error">{selection.message}</p>}
 			<div className="chart-detail-toolbar">
-				<div className="chart-detail-presets" aria-label="查看范围">
+				<section className="chart-detail-presets" aria-label="查看范围">
 					<button
 						type="button"
 						onClick={() => preset(1)}
@@ -415,7 +424,7 @@ function ChartDetailView({
 						<RotateCcw aria-hidden size={14} />
 						恢复全部
 					</button>
-				</div>
+				</section>
 <div className="chart-detail-presets">
      {loadedHistory && <button type="button" onClick={returnSnapshot}>{snapshot.period==="last"?"返回最后状态":"返回实时快照"}</button>}
      <button type="button" onClick={loadedHistory ? () => {void loadHours(activePreset??24);} : onRefresh} disabled={pendingHours!==null || (!loadedHistory && refreshDisabled)}>
@@ -580,7 +589,11 @@ function ChartDetailView({
 				<div
 					className={"chart-detail-hitarea" + (zoom ? " is-zoom" : "")}
 					tabIndex={0}
-					role="group"
+     role="slider"
+     aria-valuemin={window[0]}
+     aria-valuemax={window[1]}
+     aria-valuenow={Math.min(window[1],Math.max(window[0],selected?.ts ?? window[0]))}
+     aria-valuetext={detailDateLabel(selected?.ts ?? window[0])}
 					aria-label="图表选点，左右方向键逐点查看，Home 和 End 跳到首尾，Escape 解除锁定"
 					onKeyDown={(event) => {
 						if (event.key === "ArrowLeft" || event.key === "ArrowRight") {

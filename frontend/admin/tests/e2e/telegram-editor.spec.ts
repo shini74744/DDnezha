@@ -2,6 +2,8 @@ import { Locator, Page, expect, test } from "@playwright/test"
 
 async function selectEvent(modules: Locator, kind: string) {
     const paired: Record<string, [string, string]> = {
+        ssh_success: ["ssh", "成功"],
+        ssh_failure: ["ssh", "失败"],
         offline: ["server", "离线"],
         online: ["server", "上线"],
         alert: ["resource", "告警"],
@@ -258,13 +260,21 @@ for (const width of [1366, 390]) {
         const dialog = page.getByRole("dialog")
         const modules = dialog.getByLabel("事件通知模块", { exact: true })
         await modules.getByLabel("按事件分别设置通知内容").check()
-        await expect(modules.getByLabel("事件类型", { exact: true }).locator("option")).toHaveCount(
-            9,
-        )
+        const options = modules.getByLabel("事件类型", { exact: true }).locator("option")
+        await expect.poll(() => options.evaluateAll(items =>
+            items.map(item => (item as HTMLOptionElement).value),
+        )).toEqual([
+            "ssh", "server", "resource", "service", "ddns", "task",
+            "ip_change", "server_expiry", "tls", "other",
+        ])
         await expect(modules.getByLabel("事件类型", { exact: true })).toHaveValue("server")
         await expect(
             modules.getByRole("group", { name: "通知状态" }).getByRole("button"),
         ).toHaveText(["离线", "上线"])
+        for (const [event, title] of [["ssh_success", "SSH 登录成功"], ["ssh_failure", "SSH 登录失败"]]) {
+            await selectEvent(modules, event)
+            await expect(modules.locator("[data-event-preview]")).toContainText(title)
+        }
         await selectEvent(modules, "alert")
         await expect(modules.locator("[data-event-preview]")).toContainText("资源告警")
         const alertPreview = await modules.locator("[data-event-preview]").innerText()

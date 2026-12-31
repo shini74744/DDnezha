@@ -106,7 +106,7 @@ func (MCPFilesystem) Run(ctx context.Context, input MCPFilesystemInput) (result 
 			result.Error = errorText(cleanupErr)
 		}
 	}()
-	agentInstance, err := agent.Start(ctx, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: dashboardInstance.AgentSecret(), UUID: "00000000-0000-0000-0000-000000000212"})
+	agentInstance, err := agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint()})
 	if err != nil {
 		return mcpFilesystemFinish(assertions, err)
 	}
@@ -163,7 +163,7 @@ func (MCPFilesystem) Run(ctx context.Context, input MCPFilesystemInput) (result 
 	}
 	const agentFixtureIdentity = 65534
 	permissionCredential := &syscall.Credential{Uid: agentFixtureIdentity, Gid: agentFixtureIdentity}
-	permissionAgent, err := agent.Start(ctx, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Secret: dashboardInstance.AgentSecret(), UUID: "00000000-0000-0000-0000-000000000213", Credential: permissionCredential})
+	permissionAgent, err := agent.StartRegistered(ctx, dashboardInstance, agent.AgentStartConfig{SourceDir: input.Paths.AgentSource().String(), Endpoint: dashboardInstance.Endpoint(), Credential: permissionCredential})
 	if err != nil {
 		return mcpFilesystemFinish(assertions, err)
 	}

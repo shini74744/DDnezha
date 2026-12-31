@@ -34,14 +34,19 @@ for(const width of [390,1366])test("full offline snapshot matches online host an
  await expect(details.getByText("1.00 GiB / 2.00 GiB",{exact:true})).toBeVisible();
  await expect(details.getByText("25%",{exact:true})).toHaveCount(2);
  await expect(details.locator(".server-charts").getByText("50%",{exact:true}).first()).toBeVisible();
- await expect(page.locator("[data-recorded-chart]")).toHaveCount(7);
+ await expect(page.locator("[data-recorded-chart]")).toHaveCount(5);
+ await expect(page.locator("[data-hardware-card]")).toHaveCount(2);
  await expect(page.getByRole("button",{name:"1 天",exact:true})).toBeDisabled();
  await expect(page.locator("[data-offline-summary] time")).toHaveAttribute("datetime",new Date(at).toISOString());
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  // Verify a fresh document before capture; full-page capture temporarily changes the viewport.
  await page.reload();await expect(details.getByText("25.00 GiB / 100.00 GiB",{exact:true})).toBeVisible();
  await expect(details.getByText("未知",{exact:true})).toHaveCount(0);
- await expect(page.locator("[data-recorded-chart] .recharts-surface")).toHaveCount(7);
+ const recorded = page.locator("[data-recorded-chart], [data-hardware-card]");
+ for(const card of await recorded.all()) {
+  await card.scrollIntoViewIfNeeded();
+  await expect(card.locator(".recharts-surface").first()).toBeVisible();
+ }
  await page.screenshot({path:"test-results/snapshot-offline-"+width+".png",fullPage:true,animations:"disabled",timeout:10000});
  expect(errors).toEqual([]);
 });

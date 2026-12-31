@@ -78,6 +78,8 @@
         "@vitejs/plugin-react": "^6.1.1",
         "autoprefixer": "^10.5.5",
         "jsdom": "^30.0.1",
+        "live2d-widget-model-hijiki": "1.0.5",
+        "live2d-widget-model-tororo": "1.0.5",
         "oxlint": "1.82.0",
         "postcss": "8.5.28",
         "swagger-typescript-api": "^13.12.6",

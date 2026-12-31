@@ -1,5 +1,5 @@
 import {memo,useEffect,useState,type ReactNode} from "react";
-import {useDoraFeature} from "./Appearance";
+import {useDoraFeature} from "./AppearanceProvider";
 // Canonical gadgets, paraphrased from the TV Asahi catalogue. No metric is a fictional ability.
 export const gadgets = [
  {id:"copter",name:"竹蜻蜓",description:"戴在头上，可以在空中飞行。"},

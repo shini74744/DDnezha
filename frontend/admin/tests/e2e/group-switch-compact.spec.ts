@@ -21,7 +21,7 @@ async function setup(page:Page,theme:string,dark:boolean,many=false,empty=false)
   else if(u.pathname==="/api/v1/service")data={services:{},cycle_transfer_stats:{}};
   else if(u.pathname.startsWith("/api/"))data=[];
   if(data!==undefined)return r.fulfill({json:{success:true,data}});
-  if(u.pathname==="/wallpaper.jpg")return r.fulfill({contentType:"image/jpeg",body:fs.readFileSync("/tmp/ddnezha-build/qa/dashboard-light-background.jpg")});
+  if(u.pathname==="/wallpaper.jpg")return r.fulfill({contentType:"image/jpeg",body:fs.readFileSync(new URL("../../../../cmd/dashboard/controller/mapdata/cirrus.jpg", import.meta.url))});
   if(u.origin!==origin)return r.abort();return r.continue();
  });
  await page.goto(origin);return {origin,errors,writes};

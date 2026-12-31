@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/network-series-color.css";
 @source "../../../appearance/site";
 @source "../../../appearance/themes";
 @source "../../../appearance/cards";
@@ -455,7 +456,16 @@
 
 /* Tab content changes must not become the browser's scroll anchor. */
 .detail-viewport {
+ position: relative;
  overflow-anchor: none;
+}
+
+[data-parked-network] {
+ position: absolute;
+ inset: 0 0 auto;
+ height: 0;
+ overflow: hidden;
+ pointer-events: none;
 }
 
 /* Enter immediately; no exit phase, interaction lock, blur, or chart movement. */

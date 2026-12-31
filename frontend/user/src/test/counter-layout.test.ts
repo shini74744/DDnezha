@@ -1,5 +1,5 @@
 import {it,expect} from "vitest";
-import {fitCounter,type Obstacle} from "@appearance/site/counter-layout";
+import {counterViewportWidth,fitCounter,type Obstacle} from "@appearance/site/counter-layout";
 const rect=(left:number,right:number,top=20,bottom=60):Obstacle=>({left,right,top,bottom,width:right-left,height:bottom-top});
 it("desktop grows with free space but maintains a 12px content gap",()=>{
  for(const viewport of [768,1366,1920,2560,3840]){
@@ -23,4 +23,13 @@ it("never overlaps when header spans all available space",()=>{
 });
 it("ignores content outside the vertical band and hidden elements",()=>{
  const b=fitCounter(1920,337,4,0,1583,[rect(0,1920,400,450),rect(0,0)],true); expect(b.width).toBe(337);
+});
+it("keeps the desktop gap when a stable scrollbar gutter occupies the right edge",()=>{
+ const viewport=counterViewportWidth(1366,1356);
+ const box=fitCounter(viewport,240,4,0,viewport-240,[rect(938,1190)],true);
+ expect(box.left).toBe(1202);
+ expect(box.left+box.width).toBe(1356);
+ expect(counterViewportWidth(390,390)).toBe(390);
+ expect(counterViewportWidth(390,0)).toBe(390);
+ expect(counterViewportWidth(390,450)).toBe(390);
 });

@@ -112,6 +112,7 @@ for(const width of [390,1440])for(const color of ["light","dark"])test("Paper ne
  const {state,tick}=await setup(page,color);
  await page.goto(origin+"/server/7");
  const card=rateCard(page);await expect(card).toBeVisible({timeout:30000});
+ await card.scrollIntoViewIfNeeded();
  for(let i=0;i<6;i++){tick();await page.waitForTimeout(100)}
  await expect(card.locator("[data-network-rate]")).toHaveText(["3.00M/s","4.00M/s"]);
  await expect(card.locator(".recharts-line-curve")).toHaveCount(2,{timeout:15000});
@@ -153,6 +154,7 @@ for(const mode of ["error","empty"])test("Paper network "+mode+" does not hide o
  await page.goto(origin+"/server/7");for(let i=0;i<4;i++)tick();
  await expect(rateCard(page).locator("[data-network-rate]")).toHaveText(["3.00M/s","4.00M/s"],{timeout:30000});
  const monitor=page.locator("[data-server-network]");
+ await monitor.scrollIntoViewIfNeeded();
  if(mode==="error"){
   await expect(monitor.getByRole("alert")).toBeVisible({timeout:30000});
   state.mode="normal";await monitor.getByRole("button",{name:"重新加载",exact:true}).click();
@@ -201,7 +203,7 @@ for (const width of [390,1440]) for (const color of ["light","dark"]) {
  test("pencil paper typography, contrast and paper material "+width+" "+color,async({page},info)=>{
   test.setTimeout(120000);
   await page.setViewportSize({width,height:950});
-  const {state,tick}=await setup(page,color);
+  const {tick}=await setup(page,color);
   await page.evaluate(()=>document.fonts.ready);
   const title=page.getByRole("heading",{name:"服务器概览"});
   await expect(title).toHaveCSS("font-family",/DDnezha Paper Hand/);
@@ -305,6 +307,7 @@ for(const width of [390,1440])test("Paper unit conversion across summary cards l
  await expect(home.locator('[data-network-direction="up"]')).toContainText("GiB");
  await home.locator("[data-server-name]").click();
  const card=rateCard(page);await expect(card).toBeVisible({timeout:30000});
+ await card.scrollIntoViewIfNeeded();
  for(let i=0;i<4;i++){tick();await page.waitForTimeout(50)}
  await expect(card.locator("[data-network-rate]")).toHaveText(["24.0Mbps","32.0Mbps"]);
  await chooseNIC(page,card,"ens18");

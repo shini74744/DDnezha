@@ -73,7 +73,7 @@ export default function AtlasWireReadings({
 					'"][data-to="' +
 					CSS.escape(line.to) +
 					'"] > .atlas-stroke';
-				const path = board.querySelector<SVGPathElement>(selector);
+				const path = paths.size ? board.querySelector<SVGPathElement>(selector) : null;
 				const width = badge.offsetWidth / scale,
 					height = badge.offsetHeight / scale;
 				if (path)

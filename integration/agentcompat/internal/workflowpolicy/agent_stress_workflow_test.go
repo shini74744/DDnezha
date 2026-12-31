@@ -14,6 +14,9 @@ import (
 const agentWorkflowStressTestName = "TestStressPRFullEightAgentExactlyOnce"
 
 func TestPolicy_AgentStressWorkflowRunsPinnedCrossRepositoryTest(t *testing.T) {
+	if bundledAgent(t) {
+		t.Skip("standalone Agent checkout only; the bundled Agent uses the dashboard stress workflow checked by TestPolicy_NezhaStressWorkflowRunsCrossRepositoryTest")
+	}
 	// Given
 	path := agentWorkflowPath(t)
 	data, err := os.ReadFile(path)

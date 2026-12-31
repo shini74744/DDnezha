@@ -31,11 +31,9 @@ func TestAgent_ContextInterruptionCleansWorkspace(t *testing.T) {
 	// Given
 	processContext, interrupt := context.WithCancel(t.Context())
 	dashboardInstance := startTestDashboard(t, false)
-	agentInstance, err := Start(processContext, AgentStartConfig{
+	agentInstance, err := StartRegistered(processContext, dashboardInstance, AgentStartConfig{
 		SourceDir: testAgentSourceDir(t),
 		Endpoint:  dashboardInstance.Endpoint(),
-		Secret:    dashboardInstance.AgentSecret(),
-		UUID:      "00000000-0000-0000-0000-000000000085",
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {

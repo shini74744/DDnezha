@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {useDoraFeature} from "./Appearance";
+import {useDoraFeature} from "./AppearanceProvider";
 import {useDoraMotion} from "./use-motion";
 import doraemon from "./assets/friends/doraemon.png";
 import nobita from "./assets/friends/nobita.png";
