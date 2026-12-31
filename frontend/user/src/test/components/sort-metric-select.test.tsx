@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import SortMetricSelect from "@/components/SortMetricSelect";
 import { SORT_MENU_TYPES } from "@/context/sort-context";
 import { SortProvider } from "@/context/sort-provider";
@@ -31,6 +31,60 @@ describe("non-modal sorting menu", () => {
 		await user.click(trigger);
 		await user.click(trigger);
 		await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+	});
+	it("flips when needed, stays stable near the midpoint and stays open off screen", async () => {
+		const portal = document.createElement("div");
+		portal.id = "sort-menu-portal";
+		document.body.appendChild(portal);
+		const { user, trigger } = setup();
+		const rect = vi.spyOn(trigger, "getBoundingClientRect");
+		const center = window.innerHeight / 2;
+		const scroll = (top: number) => {
+			vi.stubGlobal("scrollY", center - top + 100);
+			rect.mockReturnValue(new DOMRect(190, top - 16, 80, 32));
+			fireEvent.scroll(window);
+		};
+		try {
+			scroll(center - 80);
+			await user.click(trigger);
+			const menu = screen.getByRole("menu");
+			for (const [offset, side] of [
+				[-80, "bottom"], [4, "bottom"], [80, "top"],
+				[-4, "top"], [-80, "bottom"], [-2000, "bottom"],
+			] as const) {
+				scroll(center + offset);
+				fireEvent.scroll(menu);
+				await waitFor(() => expect(menu).toHaveAttribute("data-side", side));
+				expect(screen.getByRole("menu")).toBe(menu);
+				// The anchor remains in document space even thousands of pixels off screen.
+				expect(portal.style.getPropertyValue("--sort-below")).toBe(`${center + 124}px`);
+				expect(portal.style.getPropertyValue("--sort-end")).toBe("270px");
+			}
+			const focus = vi.spyOn(trigger, "focus");
+			await user.keyboard("{Escape}");
+			await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+			expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+			focus.mockRestore();
+		} finally {
+			rect.mockRestore();
+			vi.unstubAllGlobals();
+			portal.remove();
+		}
+	});
+	it.each(["pointer", "keyboard"])("restores focus after %s selection without moving the page", async (input) => {
+		const { user, trigger } = setup();
+		await user.click(trigger);
+		const focus = vi.spyOn(trigger, "focus");
+		const cpu = screen.getByRole("menuitemradio", { name: "sort.types.cpu" });
+		if (input === "pointer") await user.click(cpu);
+		else {
+			act(() => cpu.focus());
+			await user.keyboard("{Enter}");
+		}
+		await waitFor(() => expect(trigger).toHaveFocus());
+		expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+		expect(screen.getByTestId("sort-state")).toHaveTextContent("cpu:desc");
+		focus.mockRestore();
 	});
 	it("preserves all metric choices and descending reset for default sorting", async () => {
 		const { user, trigger } = setup();

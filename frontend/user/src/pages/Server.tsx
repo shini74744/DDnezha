@@ -548,25 +548,19 @@ export default function Servers({
 
 	const sizeCards = import.meta.env.VITE_THEME_VARIANT !== "paper" && !presentation && inline !== "1" && filteredServers.length >= 20;
 	const background = useFeature("background");
-	const serverGrid = useServerGridSizing(sizeCards, background.enabled);
-	const finishSort = useRef<(() => void) | undefined>(undefined);
-	const prepareSort = useCallback((open: boolean) => {
-		const grid = serverGrid.current;
-		if (!grid || !sizeCards) return;
-		// Keep the normal, fully painted grid while scrolling. The menu is a
-		// short opportunity to skip distant, measured content during a reorder.
-		finishSort.current?.();
-		grid.toggleAttribute("data-changing-order", true);
-		const restore = () => {
-			window.clearTimeout(timer);
-			window.removeEventListener("scroll", restore);
-			grid.removeAttribute("data-changing-order");
-			finishSort.current = undefined;
-		};
-		const timer = open ? undefined : window.setTimeout(restore, 200);
-		window.addEventListener("scroll", restore, { passive: true, once: true });
-		finishSort.current = restore;
-	}, [serverGrid, sizeCards]);
+	// Reuse the original DOM positions where the browser can also follow the
+	// visual grid for keyboard navigation and assistive technology.
+	const gridRows = useMemo(() => {
+		if (!sizeCards || !window.CSS?.supports?.("reading-flow", "grid-rows")) {
+			return { servers: filteredServers, ranks: undefined };
+		}
+		const ranks = new Map(filteredServers.map((server, index) => [server.id, index]));
+		const servers = groupFilteredServers
+			.filter(({ server }) => ranks.has(server.id))
+			.map(({ server }) => server);
+		return { servers, ranks: servers.map(server => ranks.get(server.id)!) };
+	}, [filteredServers, groupFilteredServers, sizeCards]);
+	const serverGrid = useServerGridSizing(sizeCards, background.enabled, gridRows.ranks);
 	// A live CPU, traffic or connection sample can reorder the same keyed cards
 	// again without changing the selected menu item. Align their logos in that commit.
 	const lastSort = useRef({ sortType, sortOrder, servers: filteredServers });
@@ -582,22 +576,6 @@ export default function Servers({
 		);
 		if (metricChanged || orderChanged) alignVisibleProviderLogos(grid);
 	}, [sortType, sortOrder, filteredServers, homeActive, serverGrid]);
-	// Allow the first frame back to reuse the card heights from before navigation.
-	// Resume normal layout after the route settles so late data and images can resize every row.
-	useLayoutEffect(() => {
-		const grid = serverGrid.current;
-		if (!grid || !sizeCards) return;
-		let settled: ReturnType<typeof setTimeout> | undefined;
-		if (!homeActive) grid.removeAttribute("data-changing-order");
-		else if (grid.hasAttribute("data-returning")) {
-			settled = setTimeout(() => grid.removeAttribute("data-returning"), 160);
-		}
-		return () => {
-			clearTimeout(settled);
-			finishSort.current?.();
-			if (homeActive) grid.setAttribute("data-returning", "");
-		};
-	}, [homeActive, sizeCards, serverGrid]);
 	const currentBackendError = backendError || groupError || serviceError;
 
 	if (!homeActive && !nezhaWsData) return null;
@@ -699,7 +677,7 @@ export default function Servers({
 				>
 					<button
 						aria-label="Toggle sort direction"
-						onClick={() => { prepareSort(false); setSortOrder(sortOrder === "asc" ? "desc" : "asc"); }}
+						onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
 						disabled={sortType === "default"}
 						className="flex h-full cursor-pointer items-center gap-1.5 pl-3 pr-1.5 disabled:cursor-not-allowed disabled:opacity-40"
 					>
@@ -718,7 +696,7 @@ export default function Servers({
 						</span>
 					</button>
 					<span className="text-stone-300 dark:text-stone-600 mb-0.5">|</span>
-					<SortMetricSelect onOpenChange={prepareSort} />
+					<SortMetricSelect />
 				</div>
 			</div>
 			{!presentation && hasServers && showMap === "1" && (
@@ -739,7 +717,7 @@ export default function Servers({
 					</section>
 				) : (
 					<section ref={serverGrid} data-size-cards={sizeCards || undefined} onPointerDownCapture={warmDetailCharts} onFocusCapture={warmDetailCharts} className="grid grid-cols-1 gap-2 md:grid-cols-2 mt-6 server-card-list">
-						<ServerRows active={homeActive} now={nezhaWsData.now} servers={filteredServers} Card={CardView} />
+						<ServerRows active={homeActive} now={nezhaWsData.now} servers={gridRows.servers} Card={CardView} />
 					</section>
 				)
 			) : (

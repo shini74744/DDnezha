@@ -78,6 +78,8 @@
   <body>
     <!-- Live React data must not be rewritten by browser translation; use the built-in language selector. -->
     <div id="root" translate="no" class="notranslate"></div>
+    <!-- Keep #root's sibling position stable while the menu and focus guards come and go. -->
+    <div id="sort-menu-portal" translate="no" class="notranslate contents"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -7,18 +7,12 @@
 			overflow-clip-margin: 16px;
 		}
 	}
-	/* Reuse the progress bar observer's viewport buffer. During a sort only,
-	   let the browser skip already measured cards beyond that buffer. */
-	.server-card-list[data-size-cards][data-changing-order] > [data-server-card][data-card-sized][data-progress-offscreen] {
-		content-visibility: auto;
-		contain-intrinsic-block-size: var(--server-card-content-height);
+	.server-card-list[data-size-cards] {
+		reading-flow: grid-rows;
 	}
-	.server-card-list[data-size-cards][data-changing-order] > [data-server-card][data-card-sized]:is(:hover, :focus-within) {
-		content-visibility: visible;
-	}
-	.server-card-list[data-size-cards] > [data-server-card][data-measuring-card] {
-		align-self: start;
-		content-visibility: visible;
+	/* Interpolating integer ranks would shuffle cards through unrelated cells. */
+	.server-card-list[data-size-cards] > [data-server-card] {
+		transition-property: color, background-color, border-color, box-shadow, opacity, transform;
 	}
 }
 
@@ -52,4 +46,26 @@
 	.server-card-list > [data-progress-offscreen] [data-progress-fill] {
 		transition: none;
 	}
+}
+
+/* Use the button's document coordinates, so the menu scrolls completely
+   out of view with it. Only the menu itself should receive pointer events. */
+#sort-menu-portal:not(:empty) {
+	position: absolute;
+	display: block;
+	left: min(100%, var(--sort-end));
+	top: var(--sort-below);
+	width: 0;
+	height: 0;
+}
+#sort-menu-portal > [data-radix-popper-content-wrapper] {
+	position: absolute !important;
+	inset: 0 0 auto auto !important;
+	transform: none !important;
+}
+#sort-menu-portal:has(.server-sort-menu[data-side="top"]) {
+	top: var(--sort-above);
+}
+#sort-menu-portal:has(.server-sort-menu[data-side="top"]) > [data-radix-popper-content-wrapper] {
+	inset: auto 0 0 auto !important;
 }

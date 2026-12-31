@@ -1,5 +1,5 @@
 import { ArrowLeftRight, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	DropdownMenu,
@@ -33,16 +33,67 @@ function SortScrollHint() {
 	</>;
 }
 
-export default function SortMetricSelect({onOpenChange}: {onOpenChange?: (open: boolean) => void} = {}) {
+export default function SortMetricSelect() {
 	const { t } = useTranslation();
 	const { sortType, setSortType, setSortOrder } = useSort();
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const pointerSelection = useRef(false);
+	const restoreWithoutScroll = useRef(false);
+	const [open, setOpen] = useState(false);
+	const [side, setSide] = useState<"top" | "bottom">("bottom");
+
+	useLayoutEffect(() => {
+		const trigger = triggerRef.current;
+		if (!open || !trigger) return;
+		const portal = document.getElementById("sort-menu-portal");
+		const viewport = window.visualViewport;
+		let middle = 0;
+		let current: "top" | "bottom" | undefined;
+
+		// The menu shares the button’s document position. Only change sides
+		// after the button has cleared the midpoint, not on every scroll tick.
+		const chooseSide = () => {
+			const height = viewport?.height ?? window.innerHeight;
+			const distance = middle - window.scrollY - (viewport?.offsetTop ?? 0) - height / 2;
+			if (current && Math.abs(distance) < Math.min(28, height / 10)) return;
+			const next = distance > 0 ? "top" : "bottom";
+			if (current === next) return;
+			current = next;
+			setSide(next);
+		};
+		const measure = () => {
+			const rect = trigger.getBoundingClientRect();
+			const y = window.scrollY;
+			middle = y + (rect.top + rect.bottom) / 2;
+			portal?.style.setProperty("--sort-end", `${rect.right}px`);
+			portal?.style.setProperty("--sort-above", `${y + rect.top - 8}px`);
+			portal?.style.setProperty("--sort-below", `${y + rect.bottom + 8}px`);
+			chooseSide();
+		};
+		measure();
+		const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+		resize?.observe(trigger);
+		resize?.observe(document.body);
+		window.addEventListener("scroll", chooseSide, { passive: true });
+		window.addEventListener("resize", measure);
+		viewport?.addEventListener("resize", measure);
+		return () => {
+			resize?.disconnect();
+			window.removeEventListener("scroll", chooseSide);
+			window.removeEventListener("resize", measure);
+			viewport?.removeEventListener("resize", measure);
+		};
+	}, [open]);
+
 	const diskMode = sortType === "disk read" || sortType === "disk write" ? sortType : "disk";
 	const selectedItem = sortType === diskMode ? "disk" : sortType;
 	return (
 		// Sorting is a toolbar action, not a modal: keep page scrolling and its gutter intact.
-		<DropdownMenu modal={false} onOpenChange={onOpenChange}>
+		<DropdownMenu modal={false} open={open} onOpenChange={(nextOpen) => {
+			setOpen(nextOpen);
+			if (!nextOpen) return;
+			restoreWithoutScroll.current = false;
+		}}>
 			<DropdownMenuTrigger asChild>
 				<button
 					ref={triggerRef}
@@ -63,7 +114,22 @@ export default function SortMetricSelect({onOpenChange}: {onOpenChange?: (open: 
 				</button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
+				container={document.getElementById("sort-menu-portal")}
+				onEscapeKeyDown={() => { restoreWithoutScroll.current = true; }}
+				onCloseAutoFocus={(event) => {
+					if (!restoreWithoutScroll.current) return;
+					restoreWithoutScroll.current = false;
+					// The user may have scrolled during the menu's exit animation.
+					// Restoring focus must not pull the toolbar back into view.
+					event.preventDefault();
+					const focused = document.activeElement;
+					if (!focused || focused === document.body || focused.closest(".server-sort-menu")) {
+						triggerRef.current?.focus({ preventScroll: true });
+					}
+				}}
 				align="end"
+				side={side}
+				avoidCollisions={false}
 				sideOffset={8}
 				collisionPadding={12}
 				onPointerDownCapture={() => { pointerSelection.current = true; }}
@@ -93,7 +159,7 @@ export default function SortMetricSelect({onOpenChange}: {onOpenChange?: (open: 
 								}
 							}}
 							onSelect={() => {
-								// Radix restores focus after selection, even when a mouse picked the item.
+								restoreWithoutScroll.current = true;
 								if (pointerSelection.current && triggerRef.current) triggerRef.current.dataset.pointerFocus = "";
 								if (type === "disk" && selectedItem === "disk") {
 									setSortType(NEXT_DISK_SORT[diskMode]);
