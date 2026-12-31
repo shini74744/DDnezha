@@ -90,9 +90,12 @@ html:not([data-theme-variant="paper"]) :is(.server-sort-menu,.statistics-menu) [
  background:var(--nz-tool-active);color:var(--nz-tool-accent);
 }
 /* Mouse hover is resolved by hit testing, independently of roving keyboard focus. */
-@media (hover:hover) and (pointer:fine) {
- html:not([data-theme-variant="paper"]) .server-sort-menu [role="menuitemradio"]:hover {
+@media (any-hover:hover) {
+ html:not([data-theme-variant="paper"]) .server-sort-menu [role="group"]:not(:focus-within) [role="menuitemradio"]:hover {
   background:var(--nz-tool-active);color:var(--nz-tool-accent);
+ }
+ html[data-theme-variant="paper"] .server-sort-menu [role="group"]:not(:focus-within) [role="menuitemradio"]:hover {
+  background:var(--paper);color:var(--paper-red);
  }
 }
 html:not([data-theme-variant="paper"]) #ip-bar .ip-inner {

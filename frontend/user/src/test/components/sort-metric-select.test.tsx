@@ -32,6 +32,25 @@ describe("non-modal sorting menu", () => {
 		await user.click(trigger);
 		await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
 	});
+	it("does not chase mouse movement with focus and resumes keyboard navigation at the hovered row", async () => {
+		const { user, trigger } = setup();
+		await user.click(trigger);
+		const items = screen.getAllByRole("menuitemradio");
+		for (const item of items) {
+			await user.hover(item);
+			expect(item).not.toHaveFocus();
+		}
+		expect(items[0]).toHaveAttribute("aria-checked", "true");
+		await user.hover(items[4]);
+		await user.keyboard("{ArrowDown}");
+		expect(items[5]).toHaveFocus();
+		await user.keyboard("{ArrowUp}");
+		expect(items[4]).toHaveFocus();
+		await user.hover(items[1]);
+		await user.keyboard("{Enter}");
+		await waitFor(() => expect(trigger).toHaveFocus());
+		expect(screen.getByTestId("sort-state")).toHaveTextContent("name:desc");
+	});
 	it("flips when needed, stays stable near the midpoint and stays open off screen", async () => {
 		const portal = document.createElement("div");
 		portal.id = "sort-menu-portal";

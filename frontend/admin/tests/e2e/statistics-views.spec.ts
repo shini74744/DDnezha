@@ -416,6 +416,50 @@ for (const theme of ["default", "doraemon"])
 
 test.describe("sort menu scroll stability", () => {
     for (const theme of ["default", "doraemon"])
+        test(theme + " sort hover follows the pointer without moving focus", async ({ page }) => {
+            await page.setViewportSize({ width: 1366, height: 960 })
+            await mock(page, theme, theme === "doraemon", false, 30)
+            await expect(page.locator("[data-native-traffic]")).toHaveCount(30)
+            const trigger = page.getByLabel("Sort metric", { exact: true })
+            await trigger.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 90))
+            await trigger.click()
+            const menu = page.locator(".server-sort-menu")
+            const rows = menu.getByRole("menuitemradio")
+            await expect(rows).toHaveCount(13)
+            await rows.first().hover()
+            const checked = menu.locator('[aria-checked="true"]')
+            const active = await checked.evaluate((el) => getComputedStyle(el).backgroundColor)
+            expect(active).not.toBe("rgba(0, 0, 0, 0)")
+            const centers = await rows.evaluateAll((els) =>
+                els.map((el) => {
+                    const r = el.getBoundingClientRect()
+                    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+                }),
+            )
+            for (const { x, y } of [...centers, ...centers.slice().reverse()]) {
+                await page.mouse.move(x, y)
+                expect(
+                    await rows.evaluateAll((els, color) =>
+                        els.every((el) =>
+                            !el.matches(":focus") &&
+                            (getComputedStyle(el).backgroundColor === color) ===
+                                el.matches(':hover, [aria-checked="true"]'),
+                        ), active),
+                ).toBe(true)
+            }
+            await expect(rows.first()).toHaveAttribute("aria-checked", "true")
+            await rows.nth(4).hover()
+            await page.keyboard.press("ArrowDown")
+            await expect(rows.nth(5)).toBeFocused()
+            await expect(rows.nth(4)).not.toHaveCSS("background-color", active)
+            await rows.nth(1).hover()
+            await expect(rows.nth(1)).toHaveCSS("background-color", active)
+            await page.keyboard.press("Enter")
+            await expect(trigger).toHaveText("名称")
+            await expect(menu).toHaveCount(0)
+        })
+
+    for (const theme of ["default", "doraemon"])
         for (const width of [390, 1366])
             test(
                 theme + " sort keeps scrollbars and layout stable " + width,
@@ -478,10 +522,16 @@ test.describe("sort menu scroll stability", () => {
                     const { left: _beforeLeft, ...beforeSelection } = before
                     expect(afterSelection).toEqual(beforeSelection)
                     await trigger.click()
+                    // The first row can be clipped during entry. Do not let the driver scroll it into view.
+                    await expect(menu).toHaveCSS("opacity", "1")
                     await menu.getByRole("menuitemradio", { name: "默认", exact: true }).click()
                     await expect(trigger).toHaveText("默认")
+                    // Wait for the exit animation before measuring the next open menu.
+                    await expect(menu).toHaveCount(0)
+                    expect(await geometry()).toEqual(before)
                     await trigger.click()
-                    await expect(menu).toBeVisible()
+                    await expect(menu).toHaveAttribute("data-state", "open")
+                    await expect(menu).toHaveCSS("opacity", "1")
                     // On narrow screens the open menu extends to the bottom of the viewport.
                     const menuBox = (await menu.boundingBox())!
                     if (await menu.evaluate(el => el.scrollHeight > el.clientHeight)) {

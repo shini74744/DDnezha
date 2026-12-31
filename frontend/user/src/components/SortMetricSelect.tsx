@@ -38,6 +38,7 @@ export default function SortMetricSelect() {
 	const { sortType, setSortType, setSortOrder } = useSort();
 	const triggerRef = useRef<HTMLButtonElement>(null);
 	const pointerSelection = useRef(false);
+	const mouseItem = useRef<HTMLDivElement | null>(null);
 	const restoreWithoutScroll = useRef(false);
 	const [open, setOpen] = useState(false);
 	const [side, setSide] = useState<"top" | "bottom">("bottom");
@@ -90,6 +91,7 @@ export default function SortMetricSelect() {
 	return (
 		// Sorting is a toolbar action, not a modal: keep page scrolling and its gutter intact.
 		<DropdownMenu modal={false} open={open} onOpenChange={(nextOpen) => {
+			mouseItem.current = null;
 			setOpen(nextOpen);
 			if (!nextOpen) return;
 			restoreWithoutScroll.current = false;
@@ -133,7 +135,25 @@ export default function SortMetricSelect() {
 				sideOffset={8}
 				collisionPadding={12}
 				onPointerDownCapture={() => { pointerSelection.current = true; }}
-				onKeyDownCapture={() => { pointerSelection.current = false; }}
+				onKeyDownCapture={(event) => {
+					pointerSelection.current = false;
+					const item = mouseItem.current;
+					if (!item || event.altKey || event.ctrlKey || event.metaKey) return;
+					// Resume keyboard navigation from the hovered row on the first key only.
+					const { key } = event;
+					if (key === "Enter" || key === " " || key === "ArrowDown" || key === "ArrowUp") {
+						event.preventDefault();
+						mouseItem.current = null;
+						if (key === "Enter" || key === " ") {
+							item.click();
+						} else {
+							const next = key === "ArrowDown" ? item.nextElementSibling : item.previousElementSibling;
+							(next instanceof HTMLElement ? next : item).focus();
+						}
+					} else if (key === "Home" || key === "End" || key.length === 1) {
+						mouseItem.current = null;
+					}
+				}}
 				onInteractOutside={(event) => {
 					// Avoid a second dismissal when focus returns to a rapidly toggled trigger.
 					if (triggerRef.current?.contains(event.target as Node)) event.preventDefault();
@@ -146,17 +166,20 @@ export default function SortMetricSelect() {
 							key={type}
 							value={type}
 							onPointerMove={(event) => {
-								if (event.pointerType === "mouse" && document.activeElement === event.currentTarget) {
-									event.preventDefault();
+								if (event.pointerType !== "mouse") return;
+								// CSS handles hover. Avoid roving focus and re-rendering every row on mousemove.
+								event.preventDefault();
+								if (mouseItem.current === event.currentTarget) return;
+								mouseItem.current = event.currentTarget;
+								const group = event.currentTarget.parentElement;
+								if (group?.contains(document.activeElement)) {
+									group.closest<HTMLElement>('[role="menu"]')?.focus({ preventScroll: true });
 								}
 							}}
 							onPointerLeave={(event) => {
-								if (event.pointerType !== "mouse" || !(event.relatedTarget instanceof Element)) return;
-								const next = event.relatedTarget.closest('[role="menuitemradio"]');
-								// Moving straight to a sibling already transfers focus on entry.
-								if (next && event.currentTarget.closest('[role="menu"]')?.contains(next)) {
-									event.preventDefault();
-								}
+								if (event.pointerType !== "mouse") return;
+								event.preventDefault();
+								if (mouseItem.current === event.currentTarget) mouseItem.current = null;
 							}}
 							onSelect={() => {
 								restoreWithoutScroll.current = true;
