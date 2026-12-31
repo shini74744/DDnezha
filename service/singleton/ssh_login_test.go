@@ -152,6 +152,7 @@ func TestSSHLocalHistoryQueryDoesNotUseDatabaseOrCrossServers(t *testing.T) {
 	}
 	require.NotZero(t, query)
 	event := sshTestEvent(5, now)
+	event.TargetIP = "203.0.113.77"
 	observeSSHLocal("node-b", model.SSHLoginReport{QueryID: query, Recent: []model.SSHLoginEvent{event}}, now)
 	select {
 	case <-result:
@@ -163,6 +164,7 @@ func TestSSHLocalHistoryQueryDoesNotUseDatabaseOrCrossServers(t *testing.T) {
 	case events := <-result:
 		require.Len(t, events, 1)
 		require.Equal(t, event.ID, events[0].ID)
+		require.Equal(t, event.TargetIP, events[0].TargetIP)
 	case e := <-failure:
 		t.Fatal(e)
 	case <-ctx.Done():
@@ -211,4 +213,85 @@ func TestSSHFail2banPolicyRequiresCapableAgent(t *testing.T) {
 	require.True(t, SSHLoginStatusFor("node-a").BackendSelection)
 	_, e = ReceiveSSHLogin("node-a", model.SSHLoginReport{Status: model.SSHLoginStatus{BackendSelection: true, Backend: "unknown"}}, now)
 	require.Error(t, e)
+}
+
+func TestSSHLoginNotifySeparatesTargets(t *testing.T) {
+	now := sshTestDB(t)
+	events := []model.SSHLoginEvent{}
+	for i, target := range []string{"203.0.113.10", "203.0.113.11", "203.0.113.10", "", "2001:db8::10"} {
+		e := sshTestEvent(i+10, now)
+		e.TargetIP = target
+		if i == 4 {
+			e.SourceIP = "2001:db8::1"
+			e.Success = true
+			e.Reason = ""
+		}
+		events = append(events, e)
+	}
+	report := model.SSHLoginReport{Events: events}
+	for range 2 {
+		_, err := ReceiveSSHLogin("node-a", report, now.Add(-2*time.Minute))
+		require.NoError(t, err)
+	}
+	seen := map[string]int{}
+	err := sendSSHLoginNotifications(now, func(n *model.Notification, s *model.Server, pending []model.SSHLoginEvent) error {
+		first := pending[0]
+		for _, e := range pending {
+			require.Equal(t, first.TargetIP, e.TargetIP)
+		}
+		msg := SSHLoginMessage(s, pending)
+		target := first.TargetIP
+		if target == "" {
+			target = "未能确认"
+		}
+		require.Contains(t, msg, "来源 IP："+first.SourceIP+"\n目标 IP："+target+"\nSSH 端口：2222")
+		if first.Success {
+			require.Contains(t, msg, "登录成功")
+		} else {
+			require.Contains(t, msg, "登录失败")
+		}
+		require.Contains(t, msg, fmt.Sprintf("次数：%d", len(pending)))
+		if n.ID == 1 {
+			seen[target]++
+			if target == "203.0.113.10" {
+				require.Len(t, pending, 2)
+			} else {
+				require.Len(t, pending, 1)
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, map[string]int{"203.0.113.10": 1, "203.0.113.11": 1, "2001:db8::10": 1, "未能确认": 1}, seen)
+	var count int64
+	require.NoError(t, DB.Model(&model.SSHLoginEvent{}).Count(&count).Error)
+	require.Zero(t, count)
+}
+
+func TestSSHLoginValidateTarget(t *testing.T) {
+	now := time.Now()
+	e := sshTestEvent(9, now)
+	for _, bad := range []string{"garbage", "0.0.0.0", "::", "ff02::1", "224.0.0.9", "203.0.113.3:22", "192.0.2.1\nbad", "fe80::1%eth0", "2001:db8::1"} {
+		e.TargetIP = bad
+		require.Error(t, e.Validate(now.UnixMilli()), bad)
+	}
+	for _, target := range []string{"", "127.0.0.1", "192.168.0.1", "203.0.113.9"} {
+		e.TargetIP = target
+		require.NoError(t, e.Validate(now.UnixMilli()))
+	}
+}
+
+func TestSSHLoginTargetMigrationPreservesQueuedEvents(t *testing.T) {
+	now := sshTestDB(t)
+	// Simulate a notification already queued when a pre-target panel is upgraded.
+	e := sshTestEvent(42, now)
+	e.UUID = "node-a"
+	require.NoError(t, DB.Create(&e).Error)
+	require.NoError(t, DB.Exec("ALTER TABLE ssh_login_events DROP COLUMN target_ip").Error)
+	require.NoError(t, DB.AutoMigrate(&model.SSHLoginEvent{}))
+	var saved model.SSHLoginEvent
+	require.NoError(t, DB.First(&saved).Error)
+	require.Equal(t, e.ID, saved.ID)
+	require.Empty(t, saved.TargetIP)
+	require.Contains(t, SSHLoginMessage(&model.Server{}, []model.SSHLoginEvent{saved}), "目标 IP：未能确认")
 }

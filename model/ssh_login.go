@@ -97,6 +97,7 @@ type SSHLoginEvent struct {
 	Time       int64  `gorm:"index" json:"time"`
 	Username   string `json:"username"`
 	SourceIP   string `json:"source_ip"`
+	TargetIP   string `json:"target_ip,omitempty"`
 	SourcePort uint16 `json:"source_port"`
 	Port       uint16 `json:"port"`
 	Method     string `json:"method"`
@@ -117,6 +118,12 @@ func (e SSHLoginEvent) Validate(now int64) error {
 	ip, err := netip.ParseAddr(e.SourceIP)
 	if err != nil || ip.Zone() != "" || ip.IsUnspecified() {
 		return fmt.Errorf("invalid source")
+	}
+	if e.TargetIP != "" {
+		target, err := netip.ParseAddr(e.TargetIP)
+		if err != nil || target.Zone() != "" || target.Unmap().IsUnspecified() || target.IsMulticast() || target.Unmap().Is4() != ip.Unmap().Is4() {
+			return fmt.Errorf("invalid target")
+		}
 	}
 	if !utf8.ValidString(e.Username+e.Method+e.Reason) || e.Username == "" || utf8.RuneCountInString(e.Username) > 128 || strings.IndexFunc(e.Username, unicode.IsControl) >= 0 {
 		return fmt.Errorf("invalid username")

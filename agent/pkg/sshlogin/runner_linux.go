@@ -394,36 +394,29 @@ func Run(ctx context.Context, identity string, exchange Exchange) {
 				status.Message = e.Error()
 			} else {
 				resolvePorts(events, ports, peers, stableSince)
-				accepted := []Event{}
-				for _, event := range events {
-					if p.Includes(event) {
-						accepted = append(accepted, event)
-					}
-				}
-				oldPending := append([]Event{}, state.Pending...)
-				oldFB5Pending := append([]Event{}, state.FB5Pending...)
-				oldRecent := append([]Event{}, state.Recent...)
-				oldNative := state.Native.clone()
+				// The queues are append-only until save. Keeping their slice headers
+				// is enough for rollback, even when we drop an old prefix below.
+				oldPending, oldFB5Pending, oldRecent := state.Pending, state.FB5Pending, state.Recent
 				oldDropped := state.Dropped
-				seenEvents := map[string]bool{}
-				for _, event := range state.Recent {
-					seenEvents[event.ID] = true
+				oldNative := state.Native
+				accepted := newLoginEvents(p, events, state.Recent)
+				var batch *nativeBatch
+				if len(accepted) > 0 && p.Engine() != "fail2ban" {
+					oldNative = state.Native.clone()
+					batch = state.Native.startBatch(p, now)
 				}
 				for _, event := range accepted {
-					if seenEvents[event.ID] {
-						continue
-					}
-					seenEvents[event.ID] = true
 					state.Recent = append(state.Recent, event)
-					if p.Engine() == "fail2ban" && p.Protected(event) {
+					if batch != nil {
+						beforeCount := len(state.Native.Bans)
+						if e := batch.observe(event); e != nil {
+							status.Message = e.Error()
+						}
+						if len(state.Native.Bans) != beforeCount {
+							nextApply = time.Time{}
+						}
+					} else if p.Protected(event) {
 						state.FB5Pending = append(state.FB5Pending, event)
-					}
-					beforeCount := len(state.Native.Bans)
-					if e := observeNativeBackend(&state.Native, p, event, now); e != nil {
-						status.Message = e.Error()
-					}
-					if len(state.Native.Bans) != beforeCount {
-						nextApply = time.Time{}
 					}
 					if (event.Success && p.Success) || (!event.Success && p.Failure) {
 						state.Pending = append(state.Pending, event)
@@ -453,6 +446,7 @@ func Run(ctx context.Context, identity string, exchange Exchange) {
 		} else if !p.Enabled && collector.Cursor.Started {
 			collector.closeJournal()
 			collector.Cursor = cursor{}
+			collector.hints = nil
 			state.Pending = nil
 			status.Source = ""
 			dirty = state.Active
@@ -504,9 +498,26 @@ func Run(ctx context.Context, identity string, exchange Exchange) {
 	}
 }
 
-func observeNativeBackend(n *nativeState, p Policy, e Event, now time.Time) error {
-	if p.Engine() == "fail2ban" {
+// Deduplicate before taking a native rollback snapshot. In particular an
+// idle poll needs neither a map of recent IDs nor a copy of the ban table.
+func newLoginEvents(p Policy, events, recent []Event) []Event {
+	if len(events) == 0 {
 		return nil
 	}
-	return n.observe(p, e, now)
+	seen := make(map[string]struct{}, len(recent)+len(events))
+	for _, e := range recent {
+		seen[e.ID] = struct{}{}
+	}
+	accepted := events[:0]
+	for _, e := range events {
+		if !p.Includes(e) {
+			continue
+		}
+		if _, ok := seen[e.ID]; ok {
+			continue
+		}
+		seen[e.ID] = struct{}{}
+		accepted = append(accepted, e)
+	}
+	return accepted
 }

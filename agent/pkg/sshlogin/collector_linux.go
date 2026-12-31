@@ -30,6 +30,7 @@ type cursor struct {
 	Shared   bool
 }
 type collector struct {
+	hints       connectionHints
 	Cursor      cursor
 	follow      *journalFollower
 	retryAt     time.Time
@@ -221,7 +222,7 @@ func (c *collector) file(limit int) ([]Event, error) {
 		if m == nil {
 			continue
 		}
-		event, ok := Parse(m[3], parseFileTime(m[1], time.Now()))
+		event, ok := c.hints.parse(m[2], m[3], parseFileTime(m[1], time.Now()))
 		if !ok {
 			continue
 		}
@@ -232,51 +233,31 @@ func (c *collector) file(limit int) ([]Event, error) {
 }
 
 // ss identifies destination ports from sockets rather than the "port" in auth logs.
-func sockets(ctx context.Context) ([]uint16, map[string]uint16) {
-	ports := []uint16{}
-	peers := map[string]uint16{}
+func sockets(ctx context.Context) ([]uint16, map[netip.AddrPort]sshEndpoint) {
 	out, err := run(ctx, "ss", "-H", "-ntap")
 	if err != nil {
-		return ports, peers
+		return []uint16{}, nil
 	}
-	seen := map[uint16]bool{}
-	for _, line := range strings.Split(string(out), "\n") {
-		f := strings.Fields(line)
-		if len(f) < 6 {
-			continue
-		}
-		owned := strings.Contains(line, "\"sshd") || strings.Contains(line, "\"dropbear")
-		local := f[3]
-		i := strings.LastIndex(local, ":")
-		if i < 0 {
-			continue
-		}
-		n, e := strconv.ParseUint(local[i+1:], 10, 16)
-		if e != nil || n == 0 {
-			continue
-		}
-		if f[0] == "LISTEN" && owned && !seen[uint16(n)] {
-			ports = append(ports, uint16(n))
-			seen[uint16(n)] = true
-		}
-		if f[0] != "LISTEN" && owned {
-			peer := f[4]
-			j := strings.LastIndex(peer, ":")
-			if j > 0 {
-				if a, e := netip.ParseAddr(strings.Trim(peer[:j], "[]")); e == nil {
-					peers[a.Unmap().String()+":"+peer[j+1:]] = uint16(n)
-				}
-			}
-		}
-	}
-	return ports, peers
+	return parseSockets(out)
 }
-func resolvePorts(events []Event, ports []uint16, peers map[string]uint16, stableSince time.Time) {
+
+func resolvePorts(events []Event, ports []uint16, peers map[netip.AddrPort]sshEndpoint, stableSince time.Time) {
+	now := time.Now()
+	oldest := now.Add(-15 * time.Second).UnixMilli()
 	for i := range events {
-		if p := peers[events[i].SourceIP+":"+fmt.Sprint(events[i].SourcePort)]; p > 0 {
-			events[i].Port = p
-		} else if len(ports) == 1 && events[i].Time >= stableSince.UnixMilli() && !stableSince.IsZero() && events[i].Time >= time.Now().Add(-15*time.Second).UnixMilli() {
-			events[i].Port = ports[0]
+		e := &events[i]
+		ip, err := netip.ParseAddr(e.SourceIP)
+		if err != nil {
+			continue
+		}
+		if ep, ok := peers[netip.AddrPortFrom(ip.Unmap(), e.SourcePort)]; ok && ep.port != 0 {
+			e.Port = ep.port
+			// A replayed event must not inherit an address from a newer connection.
+			if e.TargetIP == "" && ep.target.IsValid() && e.Time >= oldest && e.Time <= now.Add(time.Second).UnixMilli() {
+				e.TargetIP = ep.target.String()
+			}
+		} else if len(ports) == 1 && !stableSince.IsZero() && e.Time >= stableSince.UnixMilli() && e.Time >= oldest {
+			e.Port = ports[0]
 		}
 	}
 }

@@ -17,16 +17,17 @@ func TestSSHDurableQueueAckDoesNotDiscardNewEvents(t *testing.T) {
 func TestSSHLocalPortResolutionFreshness(t *testing.T) {
 	now := time.Now()
 	events := []Event{{Time: now.UnixMilli(), SourceIP: "192.0.2.1", SourcePort: 40001}, {Time: now.Add(-time.Hour).UnixMilli(), SourceIP: "192.0.2.2", SourcePort: 22}}
-	resolvePorts(events, []uint16{2222}, map[string]uint16{}, now.Add(-time.Second))
+	resolvePorts(events, []uint16{2222}, nil, now.Add(-time.Second))
 	if events[0].Port != 2222 || events[1].Port != 0 {
 		t.Fatalf("incorrect attribution %+v", events)
 	}
 	events[0].Port = 0
-	resolvePorts(events[:1], []uint16{22, 2222}, map[string]uint16{}, now.Add(-time.Second))
+	resolvePorts(events[:1], []uint16{22, 2222}, nil, now.Add(-time.Second))
 	if events[0].Port != 0 {
 		t.Fatal("guessed port with multiple listeners")
 	}
-	resolvePorts(events[:1], []uint16{22, 2222}, map[string]uint16{"192.0.2.1:40001": 2222}, time.Time{})
+	_, peers := parseSockets([]byte("ESTAB 0 0 192.0.2.3:2222 192.0.2.1:40001 users:((\"sshd\",pid=55,fd=3))"))
+	resolvePorts(events[:1], []uint16{22, 2222}, peers, time.Time{})
 	if events[0].Port != 2222 {
 		t.Fatal("ignored socket mapping")
 	}

@@ -69,19 +69,23 @@ func (p Policy) Protected(e Event) bool {
 	if err != nil || ip.Zone() != "" {
 		return false
 	}
+	return !ip.Unmap().IsUnspecified() && !p.allowed(ip)
+}
+
+func (p Policy) allowed(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	if ip.IsLoopback() || ip.IsUnspecified() {
-		return false
+	if ip.IsLoopback() {
+		return true
 	}
 	for _, raw := range p.Allowlist {
-		if a, err := netip.ParseAddr(raw); err == nil && a.Unmap() == ip.Unmap() {
-			return false
+		if a, e := netip.ParseAddr(raw); e == nil && a.Unmap() == ip {
+			return true
 		}
-		if prefix, err := netip.ParsePrefix(raw); err == nil && prefix.Contains(ip) {
-			return false
+		if prefix, e := netip.ParsePrefix(raw); e == nil && prefix.Contains(ip) {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 type ExistingSSH struct {

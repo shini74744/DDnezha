@@ -16,6 +16,7 @@ type Event struct {
 	Time       int64  `json:"time"`
 	Username   string `json:"username"`
 	SourceIP   string `json:"source_ip"`
+	TargetIP   string `json:"target_ip,omitempty"`
 	SourcePort uint16 `json:"source_port"`
 	Port       uint16 `json:"port"`
 	Method     string `json:"method"`

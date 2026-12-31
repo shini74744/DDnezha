@@ -25,7 +25,22 @@ type BanEntry = {ip:string;banned_at:number;expires_at:number}
 type BanPage = {items:BanEntry[];total:number;page:number;page_size:number;observed_at:number;complete:boolean}
 type Status = { backend?: string; backend_selection?: boolean; ban_paging?:boolean;ban_total?:number; imported_allowlist?: string[]; updated_at: number; revision: number; source: string; message: string; ports: number[]; banned: string[]; ban_ready: boolean; block_ready: boolean; dropped: number; reused: boolean; migrated: boolean; existing?: {active: boolean; ports: number[]; max_retry: number; find_time: number; ban_time: number; allowlist: string[]} }
 type Row = { id: number; name: string; ip?: { ipv4_addr?: string; ipv6_addr?: string }; policy: Policy; status: Status }
-type Event = { id: string; time: number; username: string; source_ip: string; port: number; method: string; success: boolean; reason: string }
+type Event = { id: string; time: number; username: string; source_ip: string; target_ip?: string; port: number; method: string; success: boolean; reason: string }
+const authMethods = new Map([
+ ["password", "密码"], ["publickey", "公钥"], ["keyboard-interactive/pam", "交互认证"],
+])
+
+function LoginAddress({label, ip}: {label: string; ip?: string}) {
+ return <div className="min-w-0">
+  <dt className="text-xs text-muted-foreground">{label}</dt>
+  <dd className="mt-0.5 [overflow-wrap:anywhere]" dir="ltr">
+   {ip ? <span className="select-all font-mono text-sm">{ip.split(":").map((part, i) => (
+    <span key={i}>{i > 0 && <>:<wbr/></>}{part}</span>
+   ))}</span> : <span className="text-muted-foreground">未能确认</span>}
+  </dd>
+ </div>
+}
+
 export function parseSSHPorts(value: string) {
  const parts = value.trim().split(/[,，\s]+/)
  if (!value.trim() || parts.some(v => !/^\d+$/.test(v))) throw Error("端口须为 1–65535 的整数，以逗号分隔")
@@ -261,11 +276,32 @@ function SSHSettings({ticket}:{ticket:string}) {
     <TabsContent value="records" className="pt-2">
     <section className="min-w-0 space-y-3 rounded-lg border bg-card/80 p-4 shadow-sm">
      <h2 className="font-semibold">本机登录记录</h2>
-     <p className="text-xs text-muted-foreground">最近 24 小时 · 最新 50 条</p>
+     <p className="text-xs text-muted-foreground">最近 24 小时 · 最新 50 条 · 拉黑和白名单仅作用于来源 IP</p>
      {eventsLoading&&<p role="status" className="text-sm text-muted-foreground">{events?"正在更新…":"正在读取本机记录…"}</p>}
      {eventsError&&<p role="alert" className="text-sm text-red-500">{eventsError instanceof Error?eventsError.message:"读取失败，请重试"}</p>}
      {!!row.status.dropped&&<p className="text-xs text-amber-600">有 {row.status.dropped} 条提醒因离线过久或队列已满未能投递，可在本机日志中查看。</p>}
-     {(!eventsError ? events || [] : []).map(e=><article key={e.id} className="rounded-md border p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong className={e.success?"text-emerald-600":"text-red-500"}>{e.success?"登录成功":"登录失败"}</strong><span className="text-xs text-muted-foreground">{when(e.time)}</span></div><p className="mt-2 break-all">账号：{e.username} · 来源：{e.source_ip}</p><div className="mt-2 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">SSH 端口：{e.port || "未能确认"} · {({password:"密码",publickey:"公钥","keyboard-interactive/pam":"交互认证"} as Record<string,string>)[e.method]||e.method} {e.reason}</p><div className="ml-auto flex shrink-0 gap-2"><Button size="sm" variant="outline" disabled={saving||dirty} onClick={()=>ipAction(e.source_ip,"blacklist")}>拉黑</Button><Button size="sm" variant="outline" disabled={saving||dirty} onClick={()=>ipAction(e.source_ip,"whitelist")}>白名单</Button></div></div></article>)}
+     {(!eventsError ? events || [] : []).map(e=>(
+      <article key={e.id} className="min-w-0 space-y-3 rounded-md border p-3 text-sm">
+       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <strong className={e.success?"text-emerald-600 dark:text-emerald-400":"text-red-600 dark:text-red-400"}>{e.success?"登录成功":"登录失败"}</strong>
+        <span className="text-xs tabular-nums text-muted-foreground">{when(e.time)}</span>
+       </div>
+       <dl className="grid min-w-0 gap-x-5 gap-y-2 rounded-md bg-muted/40 px-3 py-2 md:grid-cols-2">
+        <LoginAddress label="来源 IP" ip={e.source_ip}/>
+        <LoginAddress label="目标 IP" ip={e.target_ip}/>
+       </dl>
+       <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0 space-y-1 break-all">
+         <p>账号：<bdi>{e.username}</bdi></p>
+         <p className="text-xs text-muted-foreground">SSH 端口：{e.port || "未能确认"} · {authMethods.get(e.method) || e.method} {e.reason}</p>
+        </div>
+        <div className="ml-auto flex shrink-0 gap-2">
+         <Button size="sm" variant="outline" disabled={saving||dirty} onClick={()=>ipAction(e.source_ip,"blacklist")}>拉黑</Button>
+         <Button size="sm" variant="outline" disabled={saving||dirty} onClick={()=>ipAction(e.source_ip,"whitelist")}>白名单</Button>
+        </div>
+       </div>
+      </article>
+     ))}
      {!eventsLoading && !eventsError && !events?.length && <p className="text-sm text-muted-foreground">暂无记录</p>}
     </section>
     </TabsContent>

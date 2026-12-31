@@ -27,7 +27,7 @@ for(const width of (dark ? [390,1440] : [320,390,768,1440])) test("SSH security 
   }
   if(path.endsWith("/bans"))data={items:rows[0].status.banned.map((ip:string)=>({ip,banned_at:Date.now()-60000,expires_at:-1})),page:1,page_size:20,total:1,complete:true,observed_at:Date.now()}
   if(path.endsWith("/events")){
-   eventsReads++;data=[{id:"fixture",time:Date.now(),username:"root",source_ip:"2001:db8:1234:5678:9012:3456:7890:abcd",port:2222,method:"password",success:false,reason:"认证失败"}]
+   eventsReads++;data=[{id:"fixture",time:Date.now(),username:"root",source_ip:"2001:db8:1234:5678:9012:3456:7890:abcd",target_ip:"2001:db8:ffff:abcd:9876:aaaa:bbbb:1234",port:2222,method:"password",success:false,reason:"认证失败"}]
   }
   if(path==="/api/v1/ssh-login/unban"){unbans.push(route.request().postDataJSON());data={id:10}}
   await route.fulfill({json:{success:true,data:path==="/api/v1/ssh-login/prepare"?{ticket:""}:data}})
@@ -53,6 +53,15 @@ for(const width of (dark ? [390,1440] : [320,390,768,1440])) test("SSH security 
  await page.getByRole("tab",{name:"登录记录",exact:true}).click()
  await expect(page.getByText("登录失败",{exact:true})).toBeVisible()
  expect(eventsReads).toBeGreaterThan(0)
+ const addresses = page.locator("article dl")
+ await expect(addresses.locator("dt")).toHaveText(["来源 IP","目标 IP"])
+ await expect(addresses.locator("dd")).toHaveText(["2001:db8:1234:5678:9012:3456:7890:abcd","2001:db8:ffff:abcd:9876:aaaa:bbbb:1234"])
+ const boxes=await addresses.locator("dd").evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()))
+ if(width>=768) expect(boxes[1].x).toBeGreaterThanOrEqual(boxes[0].right)
+ else expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].bottom)
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+ await expect(page.getByText("设置已保存，等待生效",{exact:true})).toHaveCount(0,{timeout:12000})
+ await page.screenshot({path:"test-results/ssh-target-"+width+(dark?"-dark":"")+".png",fullPage:true})
  await page.getByRole("tab",{name:"封禁列表",exact:true}).click()
  await expect(page.getByText("2001:db8:1234:5678:9012:3456:7890:abcd",{exact:true})).toBeVisible()
  await page.getByRole("button",{name:"解封",exact:true}).click()
@@ -114,7 +123,7 @@ for(const width of [320,390,1440]) test("SSH search pagination quick actions and
    const filtered=all.filter(x=>x.ip.includes(q)),n=Math.min(Number(u.searchParams.get("page")||1),Math.max(1,Math.ceil(filtered.length/size)))
    data={items:filtered.slice((n-1)*size,n*size),total:filtered.length,page:n,page_size:size,complete:true,observed_at:Date.now()}
   }
-  if(p.endsWith("/events"))data=[{id:"record",time:Date.now(),username:"root",source_ip:"2001:db8:1234:5678:9012:3456:7890:abcd",port:22,method:"password",success:true}]
+  if(p.endsWith("/events"))data=[{id:"record",time:Date.now(),username:"root",source_ip:"2001:db8:1234:5678:9012:3456:7890:abcd",target_ip:width===320?undefined:"2001:db8::99",port:22,method:"password",success:true}]
   if(p==="/api/v1/ssh-login/ip-action"){
    const f=route.request().postDataJSON();actions.push(f);expect(f.server_id).toBe(row.id);expect(f.revision).toBe(row.policy.revision)
    row.policy.revision++;row.status.revision=row.policy.revision
@@ -147,8 +156,10 @@ for(const width of [320,390,1440]) test("SSH search pagination quick actions and
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
  await page.screenshot({path:"test-results/ssh-page-bans-"+width+(dark?"-dark":"")+".png",fullPage:true})
  await page.getByRole("tab",{name:"登录记录",exact:true}).click()
+ await expect(page.locator("article dl dd").last()).toHaveText(width===320?"未能确认":"2001:db8::99")
  await page.getByRole("button",{name:"白名单",exact:true}).click()
  await expect.poll(()=>actions.length).toBe(2)
+ expect(actions[1]).toMatchObject({ip:"2001:db8:1234:5678:9012:3456:7890:abcd",action:"whitelist"})
  await page.getByRole("button",{name:"拉黑",exact:true}).click()
  await expect.poll(()=>actions.length).toBe(3)
  expect(actions[2]).toMatchObject({ip:"2001:db8:1234:5678:9012:3456:7890:abcd",action:"blacklist"})

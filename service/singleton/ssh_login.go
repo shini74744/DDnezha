@@ -134,7 +134,17 @@ func SSHLoginMessage(s *model.Server, events []model.SSHLoginEvent) string {
 	if first.Success {
 		reason = "认证成功"
 	}
-	lines := []string{title, fmt.Sprintf("服务器：%s（ID：%d）", s.Name, s.ID), "尝试账号：" + first.Username, "来源 IP：" + first.SourceIP, "SSH 端口：" + port, "认证方式：" + method, "结果：" + reason, fmt.Sprintf("次数：%d", len(events)), "时间：" + time.UnixMilli(first.Time).In(model.PlanTrafficZone).Format("2006-01-02 15:04:05") + "（北京时间）"}
+	target := first.TargetIP
+	if target == "" {
+		target = "未能确认"
+	}
+	lines := []string{
+		title, fmt.Sprintf("服务器：%s（ID：%d）", s.Name, s.ID),
+		"尝试账号：" + first.Username, "来源 IP：" + first.SourceIP, "目标 IP：" + target,
+		"SSH 端口：" + port, "认证方式：" + method, "结果：" + reason,
+		fmt.Sprintf("次数：%d", len(events)),
+		"时间：" + time.UnixMilli(first.Time).In(model.PlanTrafficZone).Format("2006-01-02 15:04:05") + "（北京时间）",
+	}
 	if last.Time != first.Time {
 		lines = append(lines, "最后一次："+time.UnixMilli(last.Time).In(model.PlanTrafficZone).Format("2006-01-02 15:04:05"))
 	}
@@ -183,13 +193,13 @@ func sendSSHLoginNotifications(now time.Time, send func(*model.Notification, *mo
 		return err
 	}
 	type groupKey struct {
-		UUID, IP, Username, Method, SuccessID string
-		Port                                  uint16
-		Minute                                int64
+		UUID, IP, TargetIP, Username, Method, SuccessID string
+		Port                                            uint16
+		Minute                                          int64
 	}
 	groups := map[groupKey][]model.SSHLoginEvent{}
 	for _, e := range rows {
-		key := groupKey{UUID: e.UUID, IP: e.SourceIP, Username: e.Username, Port: e.Port, Method: e.Method, Minute: e.ReceivedAt / 60}
+		key := groupKey{UUID: e.UUID, IP: e.SourceIP, TargetIP: e.TargetIP, Username: e.Username, Port: e.Port, Method: e.Method, Minute: e.ReceivedAt / 60}
 		if e.Success {
 			key.SuccessID = e.ID
 		}

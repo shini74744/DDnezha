@@ -54,9 +54,11 @@ func startJournal(ctx context.Context, pos cursor, byTime bool) (*journalFollowe
 		stopClose := context.AfterFunc(ctx, func() { _ = pipe.Close() })
 		scan := bufio.NewScanner(pipe)
 		scan.Buffer(make([]byte, 4096), 131072)
+		var hints connectionHints
 	read:
 		for scan.Scan() {
 			var row struct {
+				PID     string `json:"_PID"`
 				Cursor  string `json:"__CURSOR"`
 				Time    string `json:"__REALTIME_TIMESTAMP"`
 				Message string `json:"MESSAGE"`
@@ -69,7 +71,7 @@ func startJournal(ctx context.Context, pos cursor, byTime bool) (*journalFollowe
 				continue
 			}
 			entry := journalEntry{cursor: row.Cursor, at: ts}
-			entry.event, entry.parsed = Parse(row.Message, time.UnixMicro(ts))
+			entry.event, entry.parsed = hints.parse(row.PID, row.Message, time.UnixMicro(ts))
 			if entry.parsed {
 				entry.event.ID = eventID(row.Cursor)
 			}
