@@ -158,6 +158,7 @@
     "ServerSortBack": "返回搜索结果",
     "ServerSortSearchHint": "显示 {{count}} / {{total}} 台",
     "ServerSortSearchEmpty": "未找到匹配的服务器",
+    "ServerSortListUpdated": "服务器列表有变动，已同步。请核对顺序后保存。",
     "ServerSortHint": "拖动调整顺序，完成后点击保存。",
     "ServerManualList": "手动排序列表",
     "ServerMoveUp": "上移 {{name}}",

@@ -54,6 +54,7 @@ export const InstallCommandsMenu = forwardRef<HTMLButtonElement, InstallCommands
         }
         const triggerRef = useRef<HTMLButtonElement>(null)
         const [replacementOpen, setReplacementOpen] = useState(false)
+        const [usedReplacement, setUsedReplacement] = useState(false)
         const [historyOpen, setHistoryOpen] = useState(false)
         const copying = useRef(false)
         const { data: settings } = useSettings()
@@ -114,7 +115,7 @@ export const InstallCommandsMenu = forwardRef<HTMLButtonElement, InstallCommands
                 copying.current = false
             }
         }
-        const osItems = [OSTypes.Linux, OSTypes.macOS, OSTypes.Windows].map((type) => (
+        const osItems = menuOpen && [OSTypes.Linux, OSTypes.macOS, OSTypes.Windows].map((type) => (
             <DropdownMenuItem
                 key={type}
                 className="nezha-copy"
@@ -228,7 +229,7 @@ export const InstallCommandsMenu = forwardRef<HTMLButtonElement, InstallCommands
                                 {profile?.role === 0 && (
                                     <DropdownMenuItem
                                         disabled={!uuid || !settings?.config?.install_host}
-                                        onSelect={() => setReplacementOpen(true)}
+                                        onSelect={() => { setUsedReplacement(true); setReplacementOpen(true) }}
                                     >
                                         <RefreshCw className="size-4" />
                                         清理数据换机安装命令
@@ -267,7 +268,7 @@ export const InstallCommandsMenu = forwardRef<HTMLButtonElement, InstallCommands
                         }}
                     />
                 )}
-                {uuid && profile && settings?.config && (
+                {usedReplacement && uuidActions && uuid && profile && settings?.config && (
                     <ServerReplacementCommand
                         uuid={uuid}
                         name={serverName}

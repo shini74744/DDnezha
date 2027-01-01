@@ -135,6 +135,30 @@ export const serverFormSchema = z.object({
 
 export const ServerCard: React.FC<ServerCardProps> = ({ data, mutate }) => {
     const { t } = useTranslation()
+    const [open, setOpen] = useState(false)
+    const [revision, setRevision] = useState(0)
+    return (
+        <Dialog open={open} onOpenChange={next => {
+            if (next) setRevision(value => value + 1)
+            setOpen(next)
+        }}>
+            <DialogTrigger asChild>
+                <IconButton variant="outline" icon="edit" aria-label={t("EditServer")} />
+            </DialogTrigger>
+            <DialogContent
+                className="sm:max-w-xl"
+                onInteractOutside={(e) => e.preventDefault()}
+                onEscapeKeyDown={(e) => e.preventDefault()}
+            >
+                <ServerEditor key={revision} data={data} mutate={mutate} setOpen={setOpen} />
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+// Radix mounts the form inside its portal only while the dialog is in use.
+function ServerEditor({ data, mutate, setOpen }: ServerCardProps & { setOpen: (open: boolean) => void }) {
+    const { t } = useTranslation()
     const form = useForm({
         resolver: zodResolver(serverFormSchema) as any,
         defaultValues: {
@@ -150,10 +174,9 @@ export const ServerCard: React.FC<ServerCardProps> = ({ data, mutate }) => {
     })
     const enableDDNS = useWatch({ control: form.control, name: "enable_ddns" })
 
-    const [open, setOpen] = useState(false)
 
     const [publicNoteObj, setPublicNoteObj] = useState<PublicNote>(
-        parsePublicNote(data?.public_note),
+        () => parsePublicNote(data?.public_note),
     )
     const [publicNoteErrors, setPublicNoteErrors] = useState<
         Partial<
@@ -177,9 +200,9 @@ export const ServerCard: React.FC<ServerCardProps> = ({ data, mutate }) => {
     >({})
 
     const [publicNoteMode, setPublicNoteMode] = useState<"structured" | "raw">(
-        detectPublicNoteMode(data?.public_note),
+        () => detectPublicNoteMode(data?.public_note),
     )
-    const [publicNoteRaw, setPublicNoteRaw] = useState<string>(publicNoteRawText(data?.public_note))
+    const [publicNoteRaw, setPublicNoteRaw] = useState<string>(() => publicNoteRawText(data?.public_note))
 
     const patchPublicNote = (path: string, value: string | undefined) => {
         setPublicNoteObj((prev) => applyPublicNotePatch(prev, path, value))
@@ -257,35 +280,8 @@ export const ServerCard: React.FC<ServerCardProps> = ({ data, mutate }) => {
         form.reset()
     }
 
-    const handleOpenChange = (v: boolean) => {
-        if (v) {
-            form.reset({
-                ...data,
-                ddns_profiles_raw: data.ddns_profiles
-                    ? conv.arrToStr(data.ddns_profiles)
-                    : undefined,
-                override_ddns_domains_raw: data.override_ddns_domains
-                    ? JSON.stringify(data.override_ddns_domains)
-                    : undefined,
-            })
-            setPublicNoteObj(parsePublicNote(data?.public_note))
-            setPublicNoteRaw(publicNoteRawText(data?.public_note))
-            setPublicNoteMode(detectPublicNoteMode(data?.public_note))
-            setPublicNoteErrors({})
-        }
-        setOpen(v)
-    }
-
     return (
-        <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogTrigger asChild>
-                <IconButton variant="outline" icon="edit" aria-label={t("EditServer")} />
-            </DialogTrigger>
-            <DialogContent
-                className="sm:max-w-xl"
-                onInteractOutside={(e) => e.preventDefault()}
-                onEscapeKeyDown={(e) => e.preventDefault()}
-            >
+        <>
                 <ScrollArea className="max-h-[calc(100dvh-5rem)] p-3">
                     <div className="items-center mx-1">
                         <DialogHeader>
@@ -1035,7 +1031,6 @@ export const ServerCard: React.FC<ServerCardProps> = ({ data, mutate }) => {
                         </Form>
                     </div>
                 </ScrollArea>
-            </DialogContent>
-        </Dialog>
+        </>
     )
 }

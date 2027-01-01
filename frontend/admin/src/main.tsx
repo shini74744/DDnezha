@@ -1,5 +1,5 @@
-import BackupPage from "@/routes/backup"
 // NOTE: Do not modify the import order unless absolutely necessary.
+import { lazy } from "react"
 import { createRoot } from "react-dom/client"
 import { RouterProvider, createBrowserRouter } from "react-router-dom"
 
@@ -14,33 +14,35 @@ import Root from "./routes/root"
 import ErrorPage from "./error-page"
 
 import ProtectedRoute from "./routes/protect"
-import CronPage from "./routes/cron"
 import LoginPage from "./routes/login"
-import ServerPage from "./routes/server"
-import ServicePage from "./routes/service"
-import { TerminalPage } from "./components/terminal"
-import DDNSPage from "./routes/ddns"
-import NATPage from "./routes/nat"
-import NotificationGroupPage from "./routes/notification-group"
-import ServerGroupPage from "./routes/server-group"
-import AlertRulePage from "./routes/alert-rule"
-import TelegramBotPage from "./routes/telegram-bot"
-import NotificationPage from "./routes/notification"
-import ServerExpiryPage from "./routes/server-expiry"
-import SSHLoginPage from "./routes/ssh-login"
-import OnlineUserPage from "./routes/online-user"
-import AdminOperationLogs from "./routes/operation-logs"
-import ProfilePage from "./routes/profile"
-import SettingsPage from "./routes/settings"
-import CardSettings from "../../../appearance/admin/pages/card-settings"
-import SettingsLayout from "./routes/settings-layout"
-import IconSettings from "../../../appearance/admin/pages/icon-settings"
-import AppearancePage from "../../../appearance/admin/pages/appearance"
-import DashboardAppearancePage from "../../../appearance/admin/pages/dashboard-appearance"
-import TransferPage from "./routes/transfer"
-import UserPage from "./routes/user"
-import WAFPage from "./routes/waf"
-import ApiTokensPage from "./routes/api-tokens"
+
+const BackupPage = lazy(() => import("@/routes/backup"))
+const CronPage = lazy(() => import("./routes/cron"))
+const ServerPage = lazy(() => import("./routes/server"))
+const ServicePage = lazy(() => import("./routes/service"))
+const DDNSPage = lazy(() => import("./routes/ddns"))
+const NATPage = lazy(() => import("./routes/nat"))
+const NotificationGroupPage = lazy(() => import("./routes/notification-group"))
+const ServerGroupPage = lazy(() => import("./routes/server-group"))
+const AlertRulePage = lazy(() => import("./routes/alert-rule"))
+const TelegramBotPage = lazy(() => import("./routes/telegram-bot"))
+const NotificationPage = lazy(() => import("./routes/notification"))
+const ServerExpiryPage = lazy(() => import("./routes/server-expiry"))
+const SSHLoginPage = lazy(() => import("./routes/ssh-login"))
+const OnlineUserPage = lazy(() => import("./routes/online-user"))
+const AdminOperationLogs = lazy(() => import("./routes/operation-logs"))
+const ProfilePage = lazy(() => import("./routes/profile"))
+const SettingsPage = lazy(() => import("./routes/settings"))
+const CardSettings = lazy(() => import("../../../appearance/admin/pages/card-settings"))
+const SettingsLayout = lazy(() => import("./routes/settings-layout"))
+const IconSettings = lazy(() => import("../../../appearance/admin/pages/icon-settings"))
+const AppearancePage = lazy(() => import("../../../appearance/admin/pages/appearance"))
+const DashboardAppearancePage = lazy(() => import("../../../appearance/admin/pages/dashboard-appearance"))
+const TransferPage = lazy(() => import("./routes/transfer"))
+const UserPage = lazy(() => import("./routes/user"))
+const WAFPage = lazy(() => import("./routes/waf"))
+const ApiTokensPage = lazy(() => import("./routes/api-tokens"))
+const TerminalPage = lazy(() => import("./components/terminal").then(module => ({ default: module.TerminalPage })))
 
 const router = createBrowserRouter([
     {

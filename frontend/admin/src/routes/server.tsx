@@ -13,7 +13,7 @@ import { ServerDeleteButton } from "@/components/server-delete"
 import { ServerOperationHistory } from "@/components/server-operation-history"
 import { ServerSortDialog } from "@/components/server-sort-dialog"
 import { ServerVisibilityBatch } from "@/components/server-visibility-batch"
-import { TerminalButton } from "@/components/terminal"
+import { TerminalButton } from "@/components/terminal-button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
     Table,
@@ -27,11 +27,12 @@ import { IconButton } from "@/components/xui/icon-button"
 import { useAuth } from "@/hooks/useAuth"
 import { useServer } from "@/hooks/useServer"
 import { updateFeedback } from "@/lib/agent-task-result"
+import { rowSignature, serverKey } from "@/lib/server-list"
 import { selectableTableFeatures } from "@/lib/table"
 import { cn, copyToClipboard } from "@/lib/utils"
 import { ModelServerTaskResponse, ModelServer as Server } from "@/types"
-import { ColumnDef, flexRender, useTable } from "@tanstack/react-table"
-import { useEffect, useMemo } from "react"
+import { ColumnDef, flexRender, useTable, type Row } from "@tanstack/react-table"
+import { memo, useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import useSWR from "swr"
@@ -67,6 +68,45 @@ function CopyableIP({ address }: { address: string }) {
         </span>
     )
 }
+
+type ServerRowProps = {
+    row: Row<typeof selectableTableFeatures, Server>
+    selected: boolean
+    signature: string
+    columns: ColumnDef<typeof selectableTableFeatures, Server>[]
+}
+
+// TanStack can replace every row object on a single server update. Compare
+// the actual display/editor inputs and selection, including group/role changes.
+const ServerRow = memo(function ServerRow({ row, selected }: ServerRowProps) {
+    return (
+        <TableRow data-state={selected && "selected"}>
+            {row.getVisibleCells().map((cell) => (
+                <TableCell
+                    key={cell.id}
+                    data-column={cell.column.id}
+                    className={cn(
+                        "px-2 text-xsm whitespace-normal break-words",
+                        cell.column.id === "select" && "w-12",
+                        cell.column.id === "id" && "w-12",
+                        cell.column.id === "groups" && "w-16",
+                        cell.column.id === "enableDDNS" && "w-20",
+                        cell.column.id === "hideForGuest" && "w-20",
+                        cell.column.id === "note" && "w-16",
+                        cell.column.id === "uuid" && "w-16",
+                        cell.column.id === "actions" && "w-[336px]",
+                    )}
+                >
+                    {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext(),
+                    )}
+                </TableCell>
+            ))}
+        </TableRow>
+    )
+}, (a, b) => a.row.id === b.row.id && a.selected === b.selected &&
+    a.columns === b.columns && a.signature === b.signature)
 
 export default function ServerPage() {
     const { t } = useTranslation()
@@ -183,7 +223,7 @@ export default function ServerPage() {
         {
             header: t("Version"),
             accessorKey: "host.version",
-            accessorFn: (row) => row.host.version || t("Unknown"),
+            accessorFn: (row) => row.host?.version || t("Unknown"),
         },
         {
             header: t("EnableDDNS"),
@@ -246,13 +286,13 @@ export default function ServerPage() {
         features: selectableTableFeatures,
         data: dataCache,
         columns,
-        getRowId: (row) => String(row.id),
+        getRowId: serverKey,
     })
 
     // New rows may be inserted anywhere. Keep selections tied to machine IDs,
     // and discard deleted IDs so a later replacement is never selected for a batch action.
     useEffect(() => {
-        const currentIDs = new Set(dataCache.map(server => String(server.id)))
+        const currentIDs = new Set(dataCache.map(serverKey))
         table.setRowSelection(previous => {
             const entries = Object.entries(previous).filter(([id]) => currentIDs.has(id))
             return entries.length === Object.keys(previous).length ? previous : Object.fromEntries(entries)
@@ -260,6 +300,9 @@ export default function ServerPage() {
     }, [dataCache, table])
 
     const selectedRows = table.getSelectedRowModel().rows
+    // Invalidate any outstanding batch confirmation if the actual targets change.
+    const selectionKey = JSON.stringify(selectedRows.map(row => row.id).sort())
+    const signatures = useMemo(() => dataCache.map(rowSignature), [dataCache])
 
     return (
         <NICReminderProvider>
@@ -270,11 +313,11 @@ export default function ServerPage() {
                         {profile?.role === 0 && <ServerOperationHistory />}
                     </div>
                     <div className="flex gap-2 flex-wrap shrink-0">
-                        <ServerDeleteButton
+                        <ServerDeleteButton selectionKey={selectionKey}
                             ids={selectedRows.map((r) => r.original.id)}
                             onUpdated={() => mutate()}
                         />
-                        <ServerVisibilityBatch
+                        <ServerVisibilityBatch key={"visibility:" + selectionKey}
                             servers={selectedRows.map((r) => r.original)}
                             onUpdated={() => mutate()}
                         />
@@ -308,8 +351,8 @@ export default function ServerPage() {
                                 toast[feedback.level](feedback.title, { description: feedback.description })
                             }}
                         />
-                        <BatchMoveServerIcon serverIds={selectedRows.map((r) => r.original.id)} />
-                        <ServerConfigCardBatch
+                        <BatchMoveServerIcon key={"move:" + selectionKey} serverIds={selectedRows.map((r) => r.original.id)} />
+                        <ServerConfigCardBatch key={"config:" + selectionKey}
                             sid={selectedRows.map((r) => r.original.id)}
                             className="shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] bg-yellow-600 text-white hover:bg-yellow-500 dark:hover:bg-yellow-700 rounded-lg"
                         />
@@ -371,33 +414,13 @@ export default function ServerPage() {
                                 </TableRow>
                             ) : table.getRowModel().rows?.length ? (
                                 table.getRowModel().rows.map((row) => (
-                                    <TableRow
+                                    <ServerRow
                                         key={row.id}
-                                        data-state={row.getIsSelected() && "selected"}
-                                    >
-                                        {row.getVisibleCells().map((cell) => (
-                                            <TableCell
-                                                key={cell.id}
-                                                data-column={cell.column.id}
-                                                className={cn(
-                                                    "px-2 text-xsm whitespace-normal break-words",
-                                                    cell.column.id === "select" && "w-12",
-                                                    cell.column.id === "id" && "w-12",
-                                                    cell.column.id === "groups" && "w-16",
-                                                    cell.column.id === "enableDDNS" && "w-20",
-                                                    cell.column.id === "hideForGuest" && "w-20",
-                                                    cell.column.id === "note" && "w-16",
-                                                    cell.column.id === "uuid" && "w-16",
-                                                    cell.column.id === "actions" && "w-[336px]",
-                                                )}
-                                            >
-                                                {flexRender(
-                                                    cell.column.columnDef.cell,
-                                                    cell.getContext(),
-                                                )}
-                                            </TableCell>
-                                        ))}
-                                    </TableRow>
+                                        row={row}
+                                        columns={columns}
+                                        selected={row.getIsSelected()}
+                                        signature={signatures[row.index]}
+                                    />
                                 ))
                             ) : (
                                 <TableRow>

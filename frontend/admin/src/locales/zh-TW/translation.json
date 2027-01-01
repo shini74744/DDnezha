@@ -224,6 +224,7 @@
     "ServerSortLocateName": "定位 {{name}}（ID {{id}}）",
     "ServerSortLocated": "全部 {{total}} 台 · 已定位 #{{id}}",
     "ServerSortBack": "返回搜尋結果",
+    "ServerSortListUpdated": "伺服器清單有變動，已同步。請核對順序後儲存。",
     "ServerSortHint": "拖曳調整順序，完成後點擊儲存。",
     "ServerSortSearchHint": "顯示 {{count}} / {{total}} 台",
     "ServerSortSearchEmpty": "找不到符合的伺服器",

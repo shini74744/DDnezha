@@ -131,11 +131,7 @@ interface ServerConfigCardProps extends ButtonProps {
 
 export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConfigCardProps) => {
     const { t } = useTranslation()
-    const [data, setData] = useState<(AgentConfig & { network_interfaces?: unknown }) | undefined>(
-        undefined,
-    )
-    const [inventory, setInventory] = useState<unknown>()
-    const [loading, setLoading] = useState(true)
+    const [revision, setRevision] = useState(0)
     const [open, setOpen] = useState(false)
     const { notices, issues } = useNICChangeReminder()
     const unread = notices[sid]
@@ -160,6 +156,84 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
             if (event.key === "Escape") setAnchor(null)
         },
     }
+    const submitting = useRef(false)
+    const changeOpen = (value: boolean) => {
+        if (submitting.current) return
+        if (value) {
+            setAnchor(null)
+            setRevision(previous => previous + 1)
+        }
+        setOpen(value)
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={changeOpen}>
+            <DialogTrigger asChild>
+                {menuItem ? (
+                    <button
+                        {...trigger}
+                        type="button"
+                        className="flex w-full items-center text-sm px-2 py-2 hover:bg-accent hover:text-accent-foreground"
+                        onClick={() => changeOpen(true)}
+                    >
+                        <span className="relative mr-2 flex size-5 items-center justify-center">
+                            {warned ? <ConfigWarningIcon /> : <CogIcon className="h-4 w-4" />}
+                            {warned && <span className="sr-only">设置异常</span>}
+                            {!warned && unread && (
+                                <span
+                                    aria-label="网口变化待查看"
+                                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-background"
+                                />
+                            )}
+                        </span>
+                        <span>{t("Config")}</span>
+                    </button>
+                ) : (
+                    <Button
+                        {...props}
+                        {...trigger}
+                        size="icon"
+                        aria-label={warned ? "配置，设置异常" : unread ? "配置，网口变化待查看" : t("Config")}
+                        data-config-warning={warned ? "true" : undefined}
+                        data-nic-unread={unread ? "true" : undefined}
+                        className={cn(
+                            "relative rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]",
+                            props.className,
+                            warned
+                                ? "border-red-500/35 bg-red-500/[0.06] hover:bg-red-500/[0.12] [&_svg]:size-5"
+                                : unread && "after:absolute after:right-1 after:top-1 after:h-2 after:w-2 after:rounded-full after:bg-red-500 after:ring-2 after:ring-background",
+                        )}
+                    >
+                        {warned ? <ConfigWarningIcon /> : <CogIcon />}
+                    </Button>
+                )}
+            </DialogTrigger>
+            {showTooltip && <ConfigIssueTooltip id={tooltipId} anchor={anchor} messages={tips} />}
+            <DialogContent className="sm:max-w-xl">
+                <ConfigEditor key={revision} sid={sid} open={open} setOpen={setOpen}
+                    submitting={submitting} unread={unread} messages={messages}
+                    setReadIssues={setReadIssues} />
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+function ConfigEditor({ sid, open, setOpen, submitting, unread, messages, setReadIssues }: {
+    sid: number
+    open: boolean
+    setOpen: (value: boolean) => void
+    submitting: { current: boolean }
+    unread?: string
+    messages: string[]
+    setReadIssues: (issues: string[]) => void
+}) {
+    const { t } = useTranslation()
+    const warned = messages.length > 0
+    const [data, setData] = useState<(AgentConfig & { network_interfaces?: unknown }) | undefined>(
+        undefined,
+    )
+    const [inventory, setInventory] = useState<unknown>()
+    const [loading, setLoading] = useState(true)
     function checkSettings(parsed: AgentConfig & { network_interfaces?: unknown }) {
         const invalid = agentConfigSchema.safeParse({
             ...parsed,
@@ -182,19 +256,6 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
     noticeRef.current = unread
     const [openedNotice, setOpenedNotice] = useState<string>()
     const dispatched = useRef<string | undefined>(undefined)
-    const submitting = useRef(false)
-    const changeOpen = (value: boolean) => {
-        if (submitting.current) return
-        dispatched.current = undefined
-        setOpenedNotice(undefined)
-        if (value) {
-            setAnchor(null)
-            setLoading(true)
-            setData(undefined)
-            setInventory(undefined)
-        }
-        setOpen(value)
-    }
 
     useEffect(() => {
         let active = true
@@ -382,50 +443,8 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
     }
 
     return (
-        <Dialog open={open} onOpenChange={changeOpen}>
-            <DialogTrigger asChild>
-                {menuItem ? (
-                    <button
-                        {...trigger}
-                        type="button"
-                        className="flex w-full items-center text-sm px-2 py-2 hover:bg-accent hover:text-accent-foreground"
-                        onClick={() => changeOpen(true)}
-                    >
-                        <span className="relative mr-2 flex size-5 items-center justify-center">
-                            {warned ? <ConfigWarningIcon /> : <CogIcon className="h-4 w-4" />}
-                            {warned && <span className="sr-only">设置异常</span>}
-                            {!warned && unread && (
-                                <span
-                                    aria-label="网口变化待查看"
-                                    className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-background"
-                                />
-                            )}
-                        </span>
-                        <span>{t("Config")}</span>
-                    </button>
-                ) : (
-                    <Button
-                        {...props}
-                        {...trigger}
-                        size="icon"
-                        aria-label={warned ? "配置，设置异常" : unread ? "配置，网口变化待查看" : t("Config")}
-                        data-config-warning={warned ? "true" : undefined}
-                        data-nic-unread={unread ? "true" : undefined}
-                        className={cn(
-                            "relative rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]",
-                            props.className,
-                            warned
-                                ? "border-red-500/35 bg-red-500/[0.06] hover:bg-red-500/[0.12] [&_svg]:size-5"
-                                : unread && "after:absolute after:right-1 after:top-1 after:h-2 after:w-2 after:rounded-full after:bg-red-500 after:ring-2 after:ring-background",
-                        )}
-                    >
-                        {warned ? <ConfigWarningIcon /> : <CogIcon />}
-                    </Button>
-                )}
-            </DialogTrigger>
-            {showTooltip && <ConfigIssueTooltip id={tooltipId} anchor={anchor} messages={tips} />}
-            <DialogContent className="sm:max-w-xl">
-                {loading ? (
+        <>
+            {loading ? (
                     <div className="items-center mx-1">
                         <DialogHeader>
                             <DialogTitle>Loading...</DialogTitle>
@@ -613,7 +632,6 @@ export const ServerConfigCard = ({ sid, menuItem = false, ...props }: ServerConf
                         </div>
                     </ScrollArea>
                 )}
-            </DialogContent>
-        </Dialog>
+        </>
     )
 }

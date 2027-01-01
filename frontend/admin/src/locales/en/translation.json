@@ -158,6 +158,7 @@
     "ServerSortBack": "Back to results",
     "ServerSortSearchHint": "Showing {{count}} / {{total}} servers",
     "ServerSortSearchEmpty": "No matching servers",
+    "ServerSortListUpdated": "The server list has changed. Review the updated order before saving.",
     "ServerSortHint": "Drag to reorder, then click Save.",
     "ServerManualList": "Manual server order",
     "ServerMoveUp": "Move {{name}} up",

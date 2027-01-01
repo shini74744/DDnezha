@@ -22,10 +22,11 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog"
 import { IconButton } from "@/components/xui/icon-button"
+import { mergeServerOrder, sameOrder, serverKey } from "@/lib/server-list"
 import { useServerOrderDrag } from "@/hooks/use-server-order-drag"
 import { ModelServer } from "@/types"
 import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, ListRestart, LocateFixed, Search, X } from "lucide-react"
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { KeyedMutator } from "swr"
@@ -217,11 +218,13 @@ const SortRowDetails = memo(function SortRowDetails({
     )
 })
 
-export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
+export const ServerSortDialog = memo(function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
     const { t } = useTranslation()
     const [open, setOpen] = useState(false)
     const [ordered, setOrdered] = useState<ModelServer[]>(servers)
-    const [originalIDs, setOriginalIDs] = useState<number[]>([])
+    const [baseline, setBaseline] = useState(servers)
+    const [listChanged, setListChanged] = useState(false)
+    const [renderLimit, setRenderLimit] = useState(16)
     const [search, setSearch] = useState("")
     const [locatedID, setLocatedID] = useState<number | null>(null)
     const scrollTarget = useRef<number | null>(null)
@@ -236,7 +239,7 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
     const [reassigning, setReassigning] = useState(false)
     const submitting = useRef(false)
     const busy = saving || reassigning
-    const changed = ordered.some((server, index) => server.id !== originalIDs[index])
+    const changed = !sameOrder(ordered, baseline)
     const drag = useServerOrderDrag(open && !busy, (id, targetID, after) => {
         setOrdered((current) => reorderServers(current, id, targetID, after))
     })
@@ -262,14 +265,42 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
         setLocatedID(showAll ? id : null)
     }, [cancelDrag])
 
+    // Keep the draft and focus through ordinary metric polls. Merge changes to
+    // the roster before the user can confirm a stale order.
+    useLayoutEffect(() => {
+        if (!open || busy || servers === baseline) return
+        if (!sameOrder(servers, baseline)) {
+            cancelDrag()
+            setListChanged(true)
+            const located = baseline.find(server => server.id === locatedID)
+            if (located && !servers.some(server => serverKey(server) === serverKey(located))) {
+                setLocatedID(null)
+                scrollTarget.current = null
+            }
+        }
+        setOrdered(changed ? mergeServerOrder(ordered, servers) : servers)
+        setBaseline(servers)
+    }, [servers, baseline, ordered, changed, open, busy, cancelDrag, locatedID])
+
+    // Paint the first screen immediately. Grow the list in small batches,
+    // never removing already rendered rows while scrolling or dragging.
+    const renderAll = useCallback(() => setRenderLimit(Infinity), [])
     useEffect(() => {
-        if (!open) setOrdered(servers)
-    }, [servers, open])
+        if (!open || renderLimit >= ordered.length) return
+        const frame = requestAnimationFrame(() => {
+            // Keep the remaining mounts interruptible by search and pointer input.
+            startTransition(() => setRenderLimit(limit => limit + 56))
+        })
+        return () => cancelAnimationFrame(frame)
+    }, [open, renderLimit, ordered.length])
+
     const handleOpenChange = (next: boolean) => {
         if (submitting.current || reassigning) return
         if (next) {
             setOrdered(servers)
-            setOriginalIDs(servers.map((server) => server.id))
+            setBaseline(servers)
+            setListChanged(false)
+            setRenderLimit(servers.length > 60 ? 16 : Infinity)
             setSearch("")
             setLocatedID(null)
             scrollTarget.current = null
@@ -282,12 +313,14 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
         drag.cancel()
         setLocatedID(null)
         scrollTarget.current = null
+        renderAll()
         setSearch(value)
         if (drag.listRef.current) drag.listRef.current.scrollTop = 0
     }
     const moveTo = useCallback((id: number, position: number) => {
+        renderAll()
         setOrdered(current => moveServerToPosition(current, id, position))
-    }, [])
+    }, [renderAll])
     const saveOrder = async () => {
         if (submitting.current || !changed) return
         submitting.current = true
@@ -363,11 +396,18 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
                         )}
                     </div>
                 </div>
+                {listChanged && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                        {t("ServerSortListUpdated")}
+                    </p>
+                )}
                 <fieldset className="contents" disabled={interactionBusy}>
                 <div
                     ref={drag.listRef}
                     className="min-h-0 space-y-2 overflow-y-auto overscroll-contain scroll-auto pr-1"
                     aria-label={t("ServerManualList")}
+                    onPointerDownCapture={renderLimit < ordered.length ? renderAll : undefined}
+                    onKeyDownCapture={renderLimit < ordered.length ? renderAll : undefined}
                     onPointerMove={drag.onPointerMove}
                     onPointerUp={drag.onPointerUp}
                     onPointerCancel={drag.onPointerCancel}
@@ -376,13 +416,11 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
                     onScroll={drag.onScroll}
                 >
                     {visibleCount === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t("ServerSortSearchEmpty")}</p>}
-                    {/* Keep controls mounted between searches. Hidden rows are not drag targets. */}
-                    {ordered.map((server, index) => {
-                        const visible = !matches || matches.has(server.id)
+                    {ordered.slice(0, renderLimit).map((server, index) => {
+                        if (matches && !matches.has(server.id)) return null
                         return <div
-                            key={server.id}
-                            style={visible ? undefined : { display: "none" }}
-                            data-sort-server={visible ? server.id : undefined}
+                            key={serverKey(server)}
+                            data-sort-server={server.id}
                             data-located={locatedID === server.id || undefined}
                             tabIndex={-1}
                             draggable={false}
@@ -405,13 +443,13 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
                             </span>
                             <span
                                 className="min-w-5 shrink-0 text-sm text-muted-foreground"
-                                data-sort-position={visible || undefined}
+                                data-sort-position
                             >
                                 {index + 1}
                             </span>
                             <SortRowDetails
                                 server={server} index={index} total={ordered.length}
-                                busy={busy} showLocate={filtered && visible}
+                                busy={busy} showLocate={filtered}
                                 located={locatedID === server.id} onLocate={jumpToServer} onMove={moveTo}
                             />
                         </div>
@@ -422,7 +460,7 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
                     {t("ServerIDReassignHint")}
                 </div>
                 <DialogFooter className="shrink-0 gap-2 sm:justify-between">
-                    <AlertDialog>
+                    <AlertDialog key={JSON.stringify(baseline.map(serverKey))}>
                         <AlertDialogTrigger asChild>
                             <Button
                                 variant="destructive"
@@ -463,4 +501,5 @@ export function ServerSortDialog({ servers, mutate }: ServerSortDialogProps) {
             </DialogContent>
         </Dialog>
     )
-}
+}, (a, b) => a.mutate === b.mutate && sameOrder(a.servers, b.servers)
+    && a.servers.every((server, index) => server.name === b.servers[index].name))

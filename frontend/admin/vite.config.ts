@@ -50,6 +50,16 @@ export default defineConfig({
                     const pkg = match ? match[1] : null
                     if (!pkg) return "vendor"
 
+                    // Keep the OAuth icon catalogue out of the initial vendor chunk.
+                    // Bucket the dynamic SVG imports so any configured provider still works.
+                    if (pkg === "simple-icons") {
+                        const slug = path.basename(id).split(".")[0]
+                        let bucket = 0
+                        for (const char of slug) bucket = (bucket * 31 + char.charCodeAt(0)) % 64
+                        return "oauth-icons-" + bucket
+                    }
+                    if (pkg.startsWith("@xterm/")) return "terminal-lib"
+
                     // 1. 核心框架：React 及其紧密依赖（必须合并，避免运行时错误）
                     if (
                         pkg === "react" ||
@@ -120,9 +130,8 @@ export default defineConfig({
                         return `lib-${pkg.replace(/@/g, "").replace(/\//g, "-")}`
                     }
 
-                    // 8. 其他第三方库：按顶级包名分组，但限制数量（避免太多小 chunk）
-                    // 如果你项目依赖很多，可考虑合并为 "vendor-others"
-                    return "vendor"
+                    // Let Vite share other dependencies only among the routes that need them.
+                    return undefined
                 },
             },
         },

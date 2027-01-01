@@ -11,13 +11,15 @@ import {
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/xui/icon-button"
 import { Loader2 } from "lucide-react"
-import { useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 export function ServerDeleteButton({
     ids,
+    selectionKey,
     onUpdated,
 }: {
     ids: number[]
+    selectionKey?: string
     onUpdated: () => Promise<unknown>
 }) {
     const [open, setOpen] = useState(false)
@@ -27,9 +29,17 @@ export function ServerDeleteButton({
     const sending = useRef(false)
     const selected = useRef<number[]>([])
     const attempted = useRef(false)
+    const confirmedSelection = useRef(selectionKey)
+    // A list refresh may have removed a target or replaced it under the same ID.
+    // Discard a stale confirmation, but let a completed cleanup report stay open.
+    const stale = open && selectionKey !== confirmedSelection.current
+    useLayoutEffect(() => {
+        if (stale && !pending && !result) setOpen(false)
+    }, [stale, pending, result])
     const handleOpen = (value: boolean) => {
         if (sending.current) return
         if (value) {
+            confirmedSelection.current = selectionKey
             selected.current = [...ids]
             attempted.current = false
             setResult(undefined)
@@ -40,7 +50,7 @@ export function ServerDeleteButton({
         if (!value && attempted.current) void onUpdated().catch(() => undefined)
     }
     const remove = async () => {
-        if (sending.current || !selected.current.length) return
+        if (sending.current || stale || !selected.current.length) return
         sending.current = true
         attempted.current = true
         setPending(true)
@@ -118,7 +128,7 @@ export function ServerDeleteButton({
                         <Button
                             variant="destructive"
                             onClick={remove}
-                            disabled={pending || !ids.length}
+                            disabled={pending || stale || !ids.length}
                         >
                             {pending && <Loader2 className="mr-2 size-4 animate-spin" />}
                             {pending ? "正在删除…" : "确认卸载并删除"}

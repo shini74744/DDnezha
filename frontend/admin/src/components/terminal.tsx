@@ -19,10 +19,8 @@ import {
     useRef,
     useState,
 } from "react"
-import { useTranslation } from "react-i18next"
-import { useNavigate, useParams } from "react-router-dom"
-import { initialTerminal, launchTerminal } from "@/lib/terminal-launch"
-import { useVerifiedAction } from "@/hooks/use-verified-action"
+import { useParams } from "react-router-dom"
+import { initialTerminal } from "@/lib/terminal-launch"
 import { toast } from "sonner"
 
 import { FMCard } from "./fm"
@@ -507,30 +505,4 @@ export const TerminalPage = ({ targetServerId, telegram = false }: { targetServe
                 : <div className="terminal-shell relative flex" style={{ minHeight: 320 }}><p className="flex-1 p-4">{error || "正在连接…"}</p>{panel}</div>}
         </div>
     )
-}
-
-export const TerminalButton = ({ id, menuItem = false }: { id: number; menuItem?: boolean }) => {
-    const { t } = useTranslation()
-    const navigate = useNavigate()
-    const { checking, verify } = useVerifiedAction(id)
-    const handleOpenNewTab = () => void verify(
-        signal => createSessionTerminal(id, signal),
-        session => launchTerminal(id, session, navigate),
-    )
-
-    if (menuItem) {
-        return (
-            <button
-                type="button"
-                disabled={checking}
-                onClick={handleOpenNewTab}
-                className="flex w-full items-center text-sm px-2 py-2 hover:bg-accent hover:text-accent-foreground"
-            >
-                <TerminalIcon className="h-4 w-4 mr-2" />
-                <span>{t("Terminal")}</span>
-            </button>
-        )
-    }
-
-    return <IconButton variant="outline" icon="terminal" aria-label={t("Terminal")} disabled={checking} onClick={handleOpenNewTab} />
 }

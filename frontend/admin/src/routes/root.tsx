@@ -8,7 +8,7 @@ import { Toaster } from "@/components/ui/sonner"
 import useSetting from "@/hooks/useSetting"
 import i18n from "@/lib/i18n"
 import { InjectContext } from "@/lib/inject"
-import { useEffect } from "react"
+import { Suspense, useEffect } from "react"
 import { useTranslation } from "react-i18next"
 import { Outlet } from "react-router-dom"
 import "./dashboard-layout.css"
@@ -55,7 +55,9 @@ export default function Root() {
                 <div className="dashboard-page-surface">
                     <Header />
                     <div className="dashboard-shell dashboard-content">
-                        <Outlet />
+                        <Suspense fallback={<div className="p-5 text-sm text-muted-foreground" role="status">{t("Loading")}…</div>}>
+                            <Outlet />
+                        </Suspense>
                     </div>
                 </div>
                 <footer className="mx-5 py-5 text-foreground/50 font-light text-xs text-center">

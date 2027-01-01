@@ -189,7 +189,13 @@ export default function BackupPage(){
  const ask = useAdminConfirm()
  const {profile}=useAuth();const admin=profile?.role===0
  const [page,setPage]=useState(1)
- const {data,error,mutate}=useSWR(admin?"/api/v1/backup":null,backupOverview,{refreshInterval:2000,revalidateOnFocus:true})
+ const [overviewInterval,setOverviewInterval]=useState(2000)
+ const {data,error,mutate}=useSWR(admin?"/api/v1/backup":null,backupOverview,{refreshInterval:overviewInterval,revalidateOnFocus:true,revalidateOnReconnect:true})
+ // A receiver can still be installing after its dialog closes. Changing the
+ // interval also restarts SWR's timer immediately after a manual refresh.
+ useEffect(()=>{
+  if(data)setOverviewInterval(data.active||data.targets?.some(target=>target.setup_state==="installing")?2000:15000)
+ },[data])
  const {data:history,error:historyError,mutate:refreshHistory}=useSWR(admin?["/api/v1/backup/history",page]:null,()=>backupHistory(page),{refreshInterval:data?.active?5000:15000})
  const [plan,setPlan]=useState<BackupPlan>(initialPlan)
  const [password,setPassword]=useState("");const [confirmPassword,setConfirmPassword]=useState("")
