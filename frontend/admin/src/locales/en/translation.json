@@ -69,6 +69,7 @@
     "Done": "Done",
     "Offline": "Offline",
     "Failure": "Fail",
+    "PageLoadFailed": "Page resources could not be loaded. Check your connection and refresh this page.",
     "Loading": "Loading",
     "NoResults": "No results",
     "Actions": "Actions",

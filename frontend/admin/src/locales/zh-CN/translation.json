@@ -69,6 +69,7 @@
     "Done": "完成",
     "Offline": "离线",
     "Failure": "失败",
+    "PageLoadFailed": "页面资源加载失败，请检查网络后刷新当前页面。",
     "Loading": "加载中",
     "NoResults": "没有内容",
     "Actions": "操作",

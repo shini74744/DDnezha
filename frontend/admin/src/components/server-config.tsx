@@ -35,7 +35,7 @@ import { asOptionalField, cn } from "@/lib/utils"
 import { ModelServerTaskResponse } from "@/types"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { CogIcon } from "lucide-react"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -234,7 +234,7 @@ function ConfigEditor({ sid, open, setOpen, submitting, unread, messages, setRea
     )
     const [inventory, setInventory] = useState<unknown>()
     const [loading, setLoading] = useState(true)
-    function checkSettings(parsed: AgentConfig & { network_interfaces?: unknown }) {
+    const checkSettings = useCallback((parsed: AgentConfig & { network_interfaces?: unknown }) => {
         const invalid = agentConfigSchema.safeParse({
             ...parsed,
             hard_drive_partition_allowlist_raw: JSON.stringify(parsed.hard_drive_partition_allowlist),
@@ -251,7 +251,7 @@ function ConfigEditor({ sid, open, setOpen, submitting, unread, messages, setRea
             problems.push("监控网卡 · 设备列表读取失败，已保留原设置")
         }
         setReadIssues(problems)
-    }
+    }, [setReadIssues])
     const noticeRef = useRef(unread)
     noticeRef.current = unread
     const [openedNotice, setOpenedNotice] = useState<string>()
@@ -285,7 +285,7 @@ function ConfigEditor({ sid, open, setOpen, submitting, unread, messages, setRea
         return () => {
             active = false
         }
-    }, [open, sid, t])
+    }, [open, sid, checkSettings, setOpen])
 
     const form = useForm({
         resolver: zodResolver(agentConfigSchema) as any,
@@ -354,7 +354,7 @@ function ConfigEditor({ sid, open, setOpen, submitting, unread, messages, setRea
             active = false
             window.clearInterval(timer)
         }
-    }, [open, loading, sid, data, form])
+    }, [open, loading, sid, data, form, checkSettings, submitting])
 
     const devices = useMemo(
         () => (open ? parseNetworkInventory(inventory) : undefined),

@@ -66,6 +66,7 @@
     "Offline": "離線",
     "Failure": "失敗",
     "NoResults": "沒有內容",
+    "PageLoadFailed": "頁面資源載入失敗，請檢查網路後重新整理此頁面。",
     "Loading": "載入中",
     "Actions": "操作",
     "EditServer": "編輯伺服器",

@@ -176,8 +176,13 @@ for (const width of [360, 1366])
                 for (const os of ["Linux", "macOS", "Windows"]) {
                     await rowTrigger.click()
                     await page.getByRole("menuitem", {name: "复制安装命令", exact: true}).hover()
+                    // Issuing a pair is asynchronous. Linux and macOS can produce
+                    // identical commands, so wait for a fresh write on each click.
+                    await page.evaluate(() => { (window as any).__copied = "" })
                     await page.getByRole("menuitem", {name: os, exact: true}).click()
+                    await expect.poll(() => page.evaluate(() => Boolean((window as any).__copied))).toBe(true)
                     const command = await page.evaluate(() => (window as any).__copied)
+                    expect(command).toContain(os === "Windows" ? "/install.ps1" : "/install.sh")
                     expect(command).toContain("https://raw.githubusercontent.com/shini74744/DDnezha/main/agent/scripts/install.")
                     expect(command).toContain(uuid)
                     expect(command).toContain(pair.client_secret)

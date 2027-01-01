@@ -357,3 +357,29 @@ test("saved page opacity can be zero without a hidden minimum",async({page})=>{
     await expect(page.locator(".dashboard-page-frame")).toHaveCSS("background-color","rgba(255, 255, 255, 0)")
     expect(await page.locator("html").evaluate(el=>getComputedStyle(el).getPropertyValue("--background").trim())).toBe("0 0% 100% / 0")
 })
+
+for (const width of [390, 1440]) {
+    test.describe("quick theme changes " + width, () => {
+        test.use({ hasTouch: width === 390 })
+        test("a closing menu never dismisses the next open", async ({ page }) => {
+            await page.setViewportSize({ width, height: 850 })
+            await setup(page)
+            await page.goto("/dashboard")
+            await expect(page.locator("tbody tr")).toHaveCount(8)
+            const toggle = page.getByRole("button", { name: "Toggle theme" })
+            const press = (item: Locator) => width === 390 ? item.tap() : item.click()
+            for (const name of ["暗色", "跟随系统", "暗色", "跟随系统"]) {
+                await press(toggle)
+                const active = page.locator('[role="menu"][data-state="open"]')
+                await press(active.getByRole("menuitem", { name, exact: true }))
+                await expect(toggle).toHaveAttribute("aria-expanded", "false")
+            }
+            await toggle.focus()
+            await page.keyboard.press("Enter")
+            await expect(toggle).toHaveAttribute("aria-expanded", "true")
+            await page.keyboard.press("Escape")
+            await expect(toggle).toHaveAttribute("aria-expanded", "false")
+            await expect(toggle).toBeFocused()
+        })
+    })
+}
