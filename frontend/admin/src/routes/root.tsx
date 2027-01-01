@@ -55,7 +55,11 @@ export default function Root() {
                 <div className="dashboard-page-surface">
                     <Header />
                     <div className="dashboard-shell dashboard-content">
-                        <Suspense fallback={<div className="p-5 text-sm text-muted-foreground" role="status">{t("Loading")}…</div>}>
+                        <Suspense fallback={
+                            <div className="pointer-events-none fixed top-1/2 left-[50vw] -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-sm text-muted-foreground" role="status">
+                                {t("Loading")}…
+                            </div>
+                        }>
                             <Outlet />
                         </Suspense>
                     </div>
