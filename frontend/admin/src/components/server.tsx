@@ -54,7 +54,6 @@ import {
     validatePublicNote,
 } from "@/lib/public-note"
 import { chineseNote, patchRoutes, readRoutes, routeFields } from "@/lib/public-note-compat"
-import OtherRoutesEditor from "./OtherRoutesEditor"
 import CarrierColorPicker from "./CarrierColorPicker"
 import ProviderLogoEditor from "../../../../appearance/admin/components/ProviderLogoEditor"
 import SettingHelp from "./SettingHelp"
@@ -65,7 +64,7 @@ import { asOptionalField } from "@/lib/utils"
 import { ModelServer } from "@/types"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HelpCircle } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -132,6 +131,16 @@ export const serverFormSchema = z.object({
         ),
     ),
 })
+
+// Keep the carrier directory and embedded logos out of the server list.
+// A failed download must leave the rest of the edit form and its draft intact.
+const OtherRoutesEditor = lazy(() => import("./OtherRoutesEditor").catch(() => ({
+    default: () => (
+        <p role="alert" className="self-center text-xs text-destructive">
+            其他运营商加载失败，请保存其他修改后刷新页面重试。
+        </p>
+    ),
+})))
 
 export const ServerCard: React.FC<ServerCardProps> = ({ data, mutate }) => {
     const { t } = useTranslation()
@@ -1001,7 +1010,13 @@ function ServerEditor({ data, mutate, setOpen }: ServerCardProps & { setOpen: (o
 
                                                                 </div>
                                                             ))}
-                                                            <OtherRoutesEditor note={publicNoteObj} onChange={setPublicNoteObj}/>
+                                                            <Suspense fallback={
+                                                                <span role="status" className="self-center text-xs text-muted-foreground">
+                                                                    其他运营商 · {t("Loading")}…
+                                                                </span>
+                                                            }>
+                                                                <OtherRoutesEditor note={publicNoteObj} onChange={setPublicNoteObj}/>
+                                                            </Suspense>
                                                         </div>
                                                     </fieldset>
                                                     <div className="space-y-1 sm:col-span-2">
