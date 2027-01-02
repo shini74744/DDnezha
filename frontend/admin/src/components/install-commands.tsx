@@ -62,7 +62,9 @@ export const InstallCommandsMenu = forwardRef<HTMLButtonElement, InstallCommands
 
         const { t } = useTranslation()
 
+        const missingHost = !settings?.config?.install_host?.trim()
         const switchState = async (type: number) => {
+            if (missingHost) return
             changeMenuOpen(false)
             if (!copying.current) {
                 copying.current = true
@@ -115,20 +117,36 @@ export const InstallCommandsMenu = forwardRef<HTMLButtonElement, InstallCommands
                 copying.current = false
             }
         }
-        const osItems = menuOpen && [OSTypes.Linux, OSTypes.macOS, OSTypes.Windows].map((type) => (
-            <DropdownMenuItem
-                key={type}
-                className="nezha-copy"
-                disabled={
-                    copy || !profile || !settings?.config?.install_host || (uuidActions && !uuid)
-                }
-                onSelect={() => {
-                    void switchState(type)
-                }}
-            >
-                {OSTypes[type]}
-            </DropdownMenuItem>
-        ))
+        const osItems = menuOpen && (
+            <>
+                {missingHost && (
+                    <div
+                        role="status"
+                        className="max-w-[min(15rem,70vw)] px-2 py-1.5 text-xs leading-5 text-muted-foreground"
+                    >
+                        {!settings || !profile
+                            ? t("InstallHint.Loading")
+                            : !settings.config
+                              ? t("InstallHint.Failed")
+                              : profile.role === 0
+                                ? t("InstallHint.Configure")
+                                : t("InstallHint.Contact")}
+                    </div>
+                )}
+                {[OSTypes.Linux, OSTypes.macOS, OSTypes.Windows].map((type) => (
+                    <DropdownMenuItem
+                        key={type}
+                        className="nezha-copy"
+                        disabled={copy || !profile || missingHost || (uuidActions && !uuid)}
+                        onSelect={() => {
+                            void switchState(type)
+                        }}
+                    >
+                        {OSTypes[type]}
+                    </DropdownMenuItem>
+                ))}
+            </>
+        )
 
         return (
             <>
@@ -228,7 +246,7 @@ export const InstallCommandsMenu = forwardRef<HTMLButtonElement, InstallCommands
                                 </DropdownMenuSub>
                                 {profile?.role === 0 && (
                                     <DropdownMenuItem
-                                        disabled={!uuid || !settings?.config?.install_host}
+                                        disabled={!uuid || missingHost}
                                         onSelect={() => { setUsedReplacement(true); setReplacementOpen(true) }}
                                     >
                                         <RefreshCw className="size-4" />
@@ -295,7 +313,7 @@ export const generateCommand = (
     { agent_secret }: ModelProfile,
     uuid?: string,
 ) => {
-    if (!install_host) throw new Error(i18next.t("Results.InstallHostRequired"))
+    if (!install_host?.trim()) throw new Error(i18next.t("Results.InstallHostRequired"))
 
     if (!agent_secret) throw new Error(i18next.t("Results.AgentSecretRequired"))
 

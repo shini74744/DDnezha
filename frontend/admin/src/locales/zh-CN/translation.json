@@ -61,6 +61,14 @@
     "Unknown": "未知",
     "Enable": "启用",
     "HideForGuest": "对游客隐藏",
+    "InstallHint": {
+        "SettingsFailed": "无法读取面板设置，请检查网络后重试。",
+        "Retry": "重新加载",
+        "Loading": "正在读取安装设置…",
+        "Failed": "读取安装设置失败，请刷新页面重试。",
+        "Configure": "请先在「系统设置」中填写 Agent 对接地址。",
+        "Contact": "尚未配置 Agent 对接地址，请联系管理员。"
+    },
     "InstallCommands": "安装命令",
     "Terminal": "终端",
     "Config": "配置",

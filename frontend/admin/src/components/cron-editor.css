@@ -337,6 +337,16 @@ html.dark .cron-status.is-failed {
     border-radius: 9px;
     border: 1px solid var(--cron-line);
 }
+@media (max-width: 359px) {
+    .cron-type-choice { flex-direction: column; }
+    .cron-type-choice button {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 2px 8px;
+        padding: 9px 10px;
+    }
+}
 .cron-type-choice strong {
     display: block;
     font-size: 13px;

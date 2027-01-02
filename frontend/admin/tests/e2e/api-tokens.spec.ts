@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test"
 
-import { csrfHeaders, defaultAdmin, loginAs, test } from "./fixtures"
+import { csrfRequest, defaultAdmin, loginAs, test } from "./fixtures"
 
 test("admin can create and reveal an API token via UI", async ({ page }) => {
     await loginAs(page, defaultAdmin)
@@ -31,9 +31,7 @@ test("admin can create and reveal an API token via UI", async ({ page }) => {
     const tokens = await page.request.get("/api/v1/api-tokens").then((r) => r.json())
     const target = tokens.data.find((t: { name: string }) => t.name === name)
     if (target) {
-        const del = await page.request.delete(`/api/v1/api-tokens/${target.id}`, {
-            headers: await csrfHeaders(page),
-        })
+        const del = await csrfRequest(page, "delete", `/api/v1/api-tokens/${target.id}`)
         expect(del.ok()).toBeTruthy()
     }
 })
@@ -42,8 +40,7 @@ test("admin can revoke an API token via UI revoke button", async ({ page }) => {
     await loginAs(page, defaultAdmin)
 
     const name = `e2e-revoke-${Date.now().toString(36)}`
-    const created = await page.request.post("/api/v1/api-tokens", {
-        headers: await csrfHeaders(page),
+    const created = await csrfRequest(page, "post", "/api/v1/api-tokens", {
         data: { name, scopes: ["nezha:server:read"] },
     })
     expect(created.ok()).toBeTruthy()
@@ -81,8 +78,7 @@ test("an API token can authenticate /mcp", async ({ page }) => {
         site_name: settingBefore?.site_name || "Nezha",
         user_template: settingBefore?.user_template || "user-dist",
     }
-    const enableResp = await page.request.patch("/api/v1/setting", {
-        headers: await csrfHeaders(page),
+    const enableResp = await csrfRequest(page, "patch", "/api/v1/setting", {
         data: { ...baseSettings, enable_mcp: true },
     })
     expect(
@@ -91,8 +87,7 @@ test("an API token can authenticate /mcp", async ({ page }) => {
     ).toBeTruthy()
 
     try {
-        const apiResp = await page.request.post("/api/v1/api-tokens", {
-            headers: await csrfHeaders(page),
+        const apiResp = await csrfRequest(page, "post", "/api/v1/api-tokens", {
             data: {
                 name: `e2e-mcp-${Date.now().toString(36)}`,
                 scopes: ["nezha:server:read"],
@@ -126,14 +121,12 @@ test("an API token can authenticate /mcp", async ({ page }) => {
         expect(whoamiBody.result?.isError).toBeFalsy()
         expect(whoamiBody.result?.structuredContent?.scopes).toContain("nezha:server:read")
 
-        const delResp = await page.request.delete(`/api/v1/api-tokens/${tokenID}`, {
-            headers: await csrfHeaders(page),
-        })
+        const delResp = await csrfRequest(page, "delete", `/api/v1/api-tokens/${tokenID}`)
         expect(delResp.ok()).toBeTruthy()
     } finally {
-        await page.request.patch("/api/v1/setting", {
-            headers: await csrfHeaders(page),
+        const restore = await csrfRequest(page, "patch", "/api/v1/setting", {
             data: { ...baseSettings, enable_mcp: !!settingBefore?.enable_mcp },
         })
+        expect(restore.ok(), "restore original MCP setting").toBeTruthy()
     }
 })

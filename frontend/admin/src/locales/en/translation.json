@@ -61,6 +61,14 @@
     "Unknown": "unknown",
     "Enable": "Enable",
     "HideForGuest": "Hidden from Visitors",
+    "InstallHint": {
+        "SettingsFailed": "Could not load dashboard settings. Check your connection and try again.",
+        "Retry": "Retry",
+        "Loading": "Loading installation settings…",
+        "Failed": "Could not load installation settings. Refresh the page and try again.",
+        "Configure": "Set the Agent address in System Settings first.",
+        "Contact": "Ask an administrator to configure the Agent address."
+    },
     "InstallCommands": "Installation command",
     "Terminal": "Terminal",
     "Config": "Config",

@@ -97,3 +97,74 @@ test("empty 200 body does not throw", async () => {
 
     await expect(fetcher(FetcherMethod.DELETE, "/api/v1/api-tokens/9")).resolves.toBeUndefined()
 })
+
+const csrfRejected = () =>
+    new Response(JSON.stringify({ error: "ApiErrorForbidden: missing or invalid CSRF token" }), {
+        status: 403,
+    })
+
+test("settings save retries once with the rotated CSRF cookie and the same session", async () => {
+    setCookie("nz-jwt=current; nz-csrf=initial")
+    const send = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== "PATCH") return jsonOk()
+        const token = headerOf(init, "X-CSRF-Token")
+        if (token === "initial") {
+            setCookie("nz-jwt=current; nz-csrf=rotated")
+            return csrfRejected()
+        }
+        expect(token).toBe("rotated")
+        return jsonOk()
+    })
+    globalThis.fetch = send
+    await fetcher(FetcherMethod.PATCH, "/api/v1/setting", { enable_mcp: true })
+    const writes = send.mock.calls.filter(([, init]) => init?.method === "PATCH")
+    expect(writes).toHaveLength(2)
+    expect(writes[0][1]?.body).toBe(writes[1][1]?.body)
+})
+
+test.each([
+    "permission",
+    "session",
+    "unchanged",
+    "other",
+    "cancelled",
+    "proof",
+    "blocked",
+    "signed-out",
+    "redirect",
+    "missing-cookie",
+    "network",
+    "twice",
+])("never repeat an unverified or unrelated write (%s)", async (scenario) => {
+    setCookie(scenario === "signed-out" ? "nz-csrf=first" : "nz-jwt=current; nz-csrf=first")
+    const ctrl = new AbortController()
+    const send = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== "PATCH") return jsonOk()
+        if (scenario !== "unchanged")
+            setCookie(
+                "nz-jwt=" + (scenario === "session" ? "other" : "current") + "; nz-csrf=second",
+            )
+        if (scenario === "signed-out") setCookie("nz-csrf=second")
+        if (scenario === "missing-cookie") setCookie("nz-jwt=current")
+        if (scenario === "network") throw new TypeError("Offline")
+        if (scenario === "cancelled") ctrl.abort()
+        if (scenario === "permission") return new Response("Forbidden", { status: 403 })
+        const resp = csrfRejected()
+        if (scenario === "redirect") Object.defineProperty(resp, "redirected", { value: true })
+        if (scenario === "blocked") resp.headers.set("X-Nezha-Backend-Access", "blocked")
+        return resp
+    })
+    globalThis.fetch = send
+    const path = scenario === "other" ? "/api/v1/cron" : "/api/v1/setting"
+    await expect(
+        fetcher(
+            FetcherMethod.PATCH,
+            path,
+            {},
+            ctrl.signal,
+            scenario === "proof" ? { ticket: "once" } : undefined,
+        ),
+    ).rejects.toThrow()
+    const writes = send.mock.calls.filter(([, init]) => init?.method === "PATCH")
+    expect(writes).toHaveLength(scenario === "twice" ? 2 : 1)
+})

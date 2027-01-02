@@ -85,7 +85,31 @@ export async function fetcher<T>(
             ...(proof && { redirect: "error" as const }),
         })
     if (prepared && !isSameOrigin(url)) throw new Error("验证凭据只能用于本站")
+    const settingsWrite = method === FetcherMethod.PATCH && path === "/api/v1/setting" && !prepared
+    const initialCsrf = settingsWrite ? readCookie(csrfCookieName) : undefined
     let response = await send(prepared?.ticket)
+    // Only this explicit CSRF rejection occurs before the settings handler runs.
+    // Never replay a proof, a changed session, or an ambiguous network failure.
+    if (
+        settingsWrite &&
+        requestToken &&
+        response.status === 403 &&
+        !response.redirected &&
+        !response.headers.has("X-Nezha-Backend-Access")
+    ) {
+        const reason = await response.json().catch(() => null)
+        const currentCsrf = readCookie(csrfCookieName)
+        if (
+            reason?.error === "ApiErrorForbidden: missing or invalid CSRF token" &&
+            currentCsrf &&
+            currentCsrf !== initialCsrf &&
+            readCookie("nz-jwt") === requestToken &&
+            !signal?.aborted
+        ) {
+            response = await send()
+        }
+    }
+
     // Background reads must not repeatedly prompt when the verified view expires.
     if (prepared?.view && response.status === 428) throw new ViewExpiredError()
     if (
@@ -120,6 +144,8 @@ export async function fetcher<T>(
             )
         }
         if (response.status === 401) notifyExpired()
+        if (method === FetcherMethod.GET && response.status >= 500 && path === "/api/v1/setting")
+            throw new ServiceUnavailableError("无法读取面板设置")
         // HTTP/2 responses may have no statusText. Never display an empty error.
         throw new Error(
             response.status === 401
@@ -153,6 +179,8 @@ export async function fetcher<T>(
     if (isSameOrigin(path) && path !== "/api/v1/logout") void renewSessionIfNeeded()
     return undefined as T
 }
+
+export class ServiceUnavailableError extends Error {}
 
 export class ViewExpiredError extends Error {}
 

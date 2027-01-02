@@ -59,6 +59,14 @@
     "Unknown": "未知",
     "Enable": "啟用",
     "HideForGuest": "對遊客隱藏",
+    "InstallHint": {
+        "SettingsFailed": "無法讀取面板設定，請檢查網路後重試。",
+        "Retry": "重新載入",
+        "Loading": "正在讀取安裝設定…",
+        "Failed": "讀取安裝設定失敗，請重新整理頁面。",
+        "Configure": "請先在「系統設定」中填寫 Agent 對接位址。",
+        "Contact": "尚未設定 Agent 對接位址，請聯絡管理員。"
+    },
     "InstallCommands": "安裝命令",
     "Note": "備註",
     "Success": "成功",

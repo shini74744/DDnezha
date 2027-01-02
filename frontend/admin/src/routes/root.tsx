@@ -1,9 +1,11 @@
+import { ServiceUnavailableError } from "@/api/api"
 import { AdminConfirmProvider } from "@/components/ui/admin-confirm"
 import Header from "@/components/header"
 import {DashboardUTCText} from "@/components/dashboard-utilities"
 import {DashboardAppearanceProvider} from "@appearance/admin/components/dashboard-appearance"
 import {normalizeDashboard} from "@appearance/admin/settings/dashboard-appearance"
 import { ThemeProvider } from "@/components/theme-provider"
+import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import useSetting from "@/hooks/useSetting"
 import i18n from "@/lib/i18n"
@@ -15,7 +17,7 @@ import "./dashboard-layout.css"
 
 export default function Root() {
     const { t } = useTranslation()
-    const { data: settingData, error } = useSetting()
+    const { data: settingData, error, isValidating, mutate } = useSetting()
 
     useEffect(() => {
         const c=normalizeDashboard(settingData?.config?.dashboard_appearance_config)
@@ -35,7 +37,23 @@ export default function Root() {
     }, [settingData?.config?.language])
 
     if (error) {
-        throw error
+        // A failed settings fetch can prevent the install menu itself from mounting.
+        // Keep access and authentication errors on their existing path.
+        if (!(error instanceof ServiceUnavailableError || error instanceof TypeError)) throw error
+        return (
+            <ThemeProvider defaultTheme="system">
+                <main className="grid min-h-screen place-items-center bg-background p-4 text-foreground">
+                    <div className="max-w-sm space-y-4 rounded-xl border bg-card p-6 text-center shadow-sm">
+                        <p role="alert" className="text-sm">
+                            {t("InstallHint.SettingsFailed")}
+                        </p>
+                        <Button type="button" disabled={isValidating} onClick={() => void mutate()}>
+                            {isValidating ? t("Loading") : t("InstallHint.Retry")}
+                        </Button>
+                    </div>
+                </main>
+            </ThemeProvider>
+        )
     }
 
     if (!settingData) {

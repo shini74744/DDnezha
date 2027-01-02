@@ -272,3 +272,25 @@ test("dark mode, short viewport, many servers and scoped search remain usable", 
     await d.getByRole("button", { name: "取消", exact: true }).click()
     expect(writes).toEqual([])
 })
+
+test("task choices stack on narrow screens and switch back on resize", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 })
+    await page.addInitScript(() => localStorage.setItem("nezha-dashboard-theme", "dark"))
+    const { writes } = await setup(page)
+    await page.getByRole("button", { name: "新建任务", exact: true }).click()
+    const choices = page.getByRole("group", { name: "任务类型" })
+    await expect(choices).toHaveCSS("flex-direction", "column")
+    const buttons = choices.getByRole("button")
+    await expect(buttons).toHaveCount(2)
+    for (const button of await buttons.all()) {
+        expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await page.getByLabel("执行周期").selectOption("daily")
+    await expect(page.getByLabel("执行时刻")).toHaveCSS("color-scheme", "dark")
+    await buttons.last().click()
+    await expect(buttons.last()).toHaveAttribute("aria-pressed", "true")
+    await page.setViewportSize({ width: 1366, height: 800 })
+    await expect(choices).toHaveCSS("flex-direction", "row")
+    await expect(buttons.last()).toHaveAttribute("aria-pressed", "true")
+    expect(writes).toHaveLength(0)
+})

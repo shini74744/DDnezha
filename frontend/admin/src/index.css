@@ -251,3 +251,32 @@ html {
         min-width: 49px;
     }
 }
+
+@media (scripting: none) {
+    body {
+        color-scheme: light dark;
+        background: Canvas;
+        padding: 1rem;
+    }
+    #root { display: none; }
+}
+
+.dark input:is([type="time"], [type="date"], [type="datetime-local"]) {
+    color-scheme: dark;
+}
+
+.dashboard-scripts-required {
+    max-width: 28rem;
+    margin: min(12vh, 6rem) auto;
+    padding: 1.5rem;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    color-scheme: light dark;
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 1rem;
+}
+.dashboard-scripts-required h1 { font-size: 1.25rem; font-weight: 600; }
+.dashboard-scripts-required p { margin-block: .75rem; }
+.dashboard-scripts-required a { text-decoration: underline; text-underline-offset: .2em; }

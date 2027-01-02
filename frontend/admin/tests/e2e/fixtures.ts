@@ -49,27 +49,22 @@ export async function csrfHeaders(page: Page): Promise<Record<string, string>> {
     return { "X-CSRF-Token": value }
 }
 
-// csrfRequest issues a mutating request with the X-CSRF-Token header, retrying
-// once if the backend re-mints the nz-csrf cookie between read and send. A
-// password change triggers a refresh-token that rotates the cookie, so a single
-// read can race the new value and 403; re-reading on 403 closes that window.
+// Retry at most once when CSRF middleware rejected the old cookie and
+// the browser has already received a new one. Preserve access denials.
 export async function csrfRequest(
     page: Page,
     method: "post" | "patch" | "delete" | "put",
     url: string,
     options: { data?: unknown; failOnStatusCode?: boolean } = {},
 ): Promise<import("@playwright/test").APIResponse> {
-    let resp = await page.request[method](url, {
-        ...options,
-        headers: await csrfHeaders(page),
-    })
-    if (resp.status() === 403) {
-        resp = await page.request[method](url, {
-            ...options,
-            headers: await csrfHeaders(page),
-        })
-    }
-    return resp
+    const headers = await csrfHeaders(page)
+    const resp = await page.request[method](url, { ...options, headers })
+    if (resp.status() !== 403 || resp.headers()["x-nezha-backend-access"]) return resp
+    const reason = await resp.json().catch(() => null)
+    if (reason?.error !== "ApiErrorForbidden: missing or invalid CSRF token") return resp
+    const next = await csrfHeaders(page)
+    if (!next["X-CSRF-Token"] || next["X-CSRF-Token"] === headers["X-CSRF-Token"]) return resp
+    return page.request[method](url, { ...options, headers: next })
 }
 
 export async function expectAuthenticated(page: Page) {
